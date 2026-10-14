@@ -45,6 +45,116 @@ REST API для классификатора комплектующих ПК и 
 - `product_specifications`
   хранит связи между товарами и характеристиками.
 
+### ERD-диаграмма
+
+```mermaid
+erDiagram
+    categories ||--o{ categories : "parent_id (подкатегории)"
+    categories ||--o{ products : "category_id"
+    categories ||--o{ category_parameters : "category_id"
+    categories |o--o{ category_parameters : "source_category_id (наследование)"
+    parameters ||--o{ category_parameters : "parameter_id"
+    products ||--o{ product_parameter_values : "product_id"
+    parameters ||--o{ product_parameter_values : "parameter_id"
+    enumeration_values |o--o{ product_parameter_values : "enum_value_id"
+    enumerations ||--o{ enumeration_values : "enum_id"
+    enumerations |o--o{ enumeration_values : "child_enum_id (вложенные)"
+    measurement_units |o--o{ parameters : "unit_id"
+    enumerations |o--o{ parameters : "enum_id"
+    products ||--o{ product_specifications : "product_id"
+    specifications ||--o{ product_specifications : "specification_id"
+    measurement_units |o--o{ specifications : "unit_id"
+    enumeration_values |o--o{ specifications : "enum_value_id"
+
+    categories {
+        int id PK
+        string name
+        int parent_id FK
+    }
+    products {
+        int id PK
+        string name
+        int category_id FK
+        numeric price
+        int quantity
+        string description
+    }
+    specifications {
+        int id PK
+        string name
+        string value
+        int enum_value_id FK
+        int unit_id FK
+        string custom_unit_full_name
+        string custom_unit_short_name
+    }
+    product_specifications {
+        int product_id PK,FK
+        int specification_id PK,FK
+    }
+    measurement_units {
+        int id PK
+        string full_name
+        string short_name
+        string description
+    }
+    parameters {
+        int id PK
+        string code
+        string name
+        string description
+        string parameter_type "integer|real|string|datetime|enum"
+        int unit_id FK
+        int enum_id FK
+    }
+    category_parameters {
+        int id PK
+        int category_id FK
+        int parameter_id FK
+        int priority
+        int is_required "0/1"
+        int is_inherited "0/1"
+        int source_category_id FK
+        numeric min_value
+        numeric max_value
+    }
+    product_parameter_values {
+        int id PK
+        int product_id FK
+        int parameter_id FK
+        numeric val_real
+        int val_int
+        string val_str
+        datetime val_datetime
+        int enum_value_id FK
+    }
+    enumerations {
+        int id PK
+        string name
+        string description
+        datetime created_at
+        datetime updated_at
+    }
+    enumeration_values {
+        int id PK
+        int enum_id FK
+        string item_type "value|enum"
+        string value
+        int child_enum_id FK
+        int priority
+        string description
+    }
+```
+
+Ключевые связи:
+
+- `categories.parent_id` — самоссылка, образует дерево категорий;
+- `product_specifications` — связь many-to-many, спецификации канонические (переиспользуются между товарами);
+- `enumeration_values.child_enum_id` — позволяет вкладывать одни перечисления в другие;
+- `parameters` ссылается либо на `measurement_units` (числовые типы), либо на `enumerations` (тип enum);
+- `product_parameter_values` хранит значение ровно в одной из пяти колонок `val_*` / `enum_value_id`;
+- `category_parameters.source_category_id` — ссылка на категорию, от которой параметр унаследован.
+
 ## Запуск
 
 ### Через Docker

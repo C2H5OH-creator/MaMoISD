@@ -1,0 +1,63 @@
+import {
+  addSpecRow,
+  handleCardAction,
+  handleCategorySubmit,
+  handleEnumerationSubmit,
+  handleEnumValueSubmit,
+  handleParameterSubmit,
+  handleProductSubmit,
+  resetCategoryForm,
+  resetProductForm,
+  toggleEnumValueMode,
+  toggleParameterEnumMode,
+} from "./admin.js";
+import {
+  handleLoginSubmit,
+  handleLogout,
+  renderAuthState,
+} from "./auth.js";
+import { clearCart, handleCartInput } from "./cart.js";
+import {
+  applyFilters,
+  renderCategoryParametersList,
+  renderEnumerationControls,
+  resetFilters,
+} from "./catalog.js";
+import { loadData } from "./data.js";
+import { els } from "./state.js";
+import { renderError, showToast } from "./utils.js";
+
+async function init() {
+  renderAuthState();
+  try {
+    await loadData();
+    renderAuthState();
+  } catch (error) {
+    renderError(error);
+  }
+}
+
+els.applyFiltersButton.addEventListener("click", applyFilters);
+els.resetFiltersButton.addEventListener("click", resetFilters);
+els.loginForm.addEventListener("submit", handleLoginSubmit);
+els.logoutButton.addEventListener("click", handleLogout);
+els.categoryForm.addEventListener("submit", handleCategorySubmit);
+els.productForm.addEventListener("submit", handleProductSubmit);
+els.enumerationForm.addEventListener("submit", handleEnumerationSubmit);
+els.enumValueForm.addEventListener("submit", handleEnumValueSubmit);
+els.parameterForm.addEventListener("submit", handleParameterSubmit);
+els.categoryCancelButton.addEventListener("click", resetCategoryForm);
+els.productCancelButton.addEventListener("click", resetProductForm);
+els.addSpecButton.addEventListener("click", () => addSpecRow());
+els.enumValueEnumSelect.addEventListener("change", renderEnumerationControls);
+els.enumItemTypeSelect.addEventListener("change", toggleEnumValueMode);
+els.parameterCategorySelect.addEventListener("change", renderCategoryParametersList);
+els.parameterTypeSelect.addEventListener("change", toggleParameterEnumMode);
+els.clearCartButton.addEventListener("click", clearCart);
+els.checkoutButton.addEventListener("click", () => {
+  showToast("Оформление заказа пока не реализовано.");
+});
+els.cartItems.addEventListener("change", handleCartInput);
+document.addEventListener("click", handleCardAction);
+
+init();

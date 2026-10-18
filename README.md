@@ -530,11 +530,16 @@ uvicorn src.main:app --reload
 
 ## Полезные файлы проекта
 
-- [src/main.py](/home/c2h5oh/dev/projects/mispris/src/main.py) — запуск приложения
-- [src/db/database.py](/home/c2h5oh/dev/projects/mispris/src/db/database.py) — схема БД и логика работы с данными
-- [src/api/database.py](/home/c2h5oh/dev/projects/mispris/src/api/database.py) — HTTP-методы
-- [src/api/models.py](/home/c2h5oh/dev/projects/mispris/src/api/models.py) — Pydantic-модели
-- [docs/database_description.md](/home/c2h5oh/dev/projects/mispris/docs/database_description.md) — раздел про БД для отчета
-- [docs/server_description.md](/home/c2h5oh/dev/projects/mispris/docs/server_description.md) — раздел про серверную часть
-- [docs/conclusion.md](/home/c2h5oh/dev/projects/mispris/docs/conclusion.md) — заключение
-- [docs/appendix_a.md](/home/c2h5oh/dev/projects/mispris/docs/appendix_a.md) — приложение А
+- [src/main.py](src/main.py) — запуск приложения;
+- [src/api/routes/__init__.py](src/api/routes/__init__.py) — сборка HTTP-маршрутов `/database`, сущностные роутеры находятся рядом;
+- [src/api/schemas/__init__.py](src/api/schemas/__init__.py) — публичный набор Pydantic-моделей, сгруппированных по сущностям;
+- [src/db/__init__.py](src/db/__init__.py) — публичный API слоя БД; схема находится в `schema.py`, подключение — в `engine.py`, бизнес-логика — в сущностных модулях;
+- [src/static/js/main.js](src/static/js/main.js) — входной ES-модуль интерфейса;
+- [architecture.md](architecture.md) — подробное описание архитектуры;
+- [src/tests/README.md](src/tests/README.md) — архитектура и запуск контрактных тестов;
+- [docs/database_description.md](docs/1%20part/ИИ_текст/database_description.md) — раздел про БД для отчета;
+- [docs/server_description.md](docs/1%20part/ИИ_текст/server_description.md) — раздел про серверную часть;
+- [docs/conclusion.md](docs/1%20part/ИИ_текст/conclusion.md) — заключение;
+- [docs/appendix_a.md](docs/1%20part/ИИ_текст/appendix_a.md) — приложение А.
+
+Файлы `src/api/models.py`, `src/api/database.py` и `src/db/database.py` сохранены как прослойки совместимости со старыми импортами. Новый код следует размещать в пакетах `src/api/schemas/`, `src/api/routes/` и сущностных модулях `src/db/`.

@@ -5,16 +5,17 @@ REST API классификатора комплектующих ПК и сер�
 ## Общая схема
 
 ```
-Браузер ──> src/static/* (SPA, vanilla JS)
+Браузер ──> src/static/js/* (SPA, vanilla JS, ES-модули)
                 │ fetch /auth/*, /database/*, /info/*
                 ▼
         FastAPI (src/main.py)
                 │ routers: auth / info / database
                 ▼
-        src/api/database.py  — тонкие HTTP-обёртки, валидация через src/api/models.py
+        src/api/routes/      — тонкие HTTP-обёртки, модели из src/api/schemas/
                 │ вызов функций, возвращающих dict
                 ▼
-        src/db/database.py   — схема (SQLAlchemy Core Table), бизнес-логика, DDL-«миграции»
+        src/db/              — сущностные модули бизнес-логики
+                             — schema.py, engine.py и bootstrap.py
                 │ asyncpg
                 ▼
         PostgreSQL
@@ -32,13 +33,16 @@ REST API классификатора комплектующих ПК и сер�
 - Пользователи auth — только env: `ADMIN_USERNAME/ADMIN_PASSWORD`, `USER_USERNAME/USER_PASSWORD`, секрет `AUTH_SECRET`, TTL `AUTH_TOKEN_TTL_SECONDS` (8 ч по умолчанию). **По умолчанию admin/admin и user/user — для прода обязательно переопределить.**
 - В docker-compose env пробрасываются из `docker-compose.yml`; Dockerfile копирует `local_settings.py` внутрь образа (файл должен существовать при сборке).
 
-## Слой БД (`src/db/database.py`, ~2900 строк)
+## Слой БД (`src/db/`)
 
-### Подключение
+Публичные функции и таблицы реэкспортируются через `src/db/__init__.py`; `src/db/database.py` оставлен только для совместимости старых импортов.
 
-- `get_postgres_creds()` / `build_database_url()` — URL `postgresql+asyncpg://...` (пароль через `quote_plus`).
-- Ленивые глобальные синглтоны `get_engine()` (`pool_pre_ping=True`) и `get_session_factory()` (`expire_on_commit=False`).
-- **Каждая функция сама открывает и коммитит свою сессию** через `get_session_factory()()`. DI-генератор `get_db_session()` существует, но нигде не используется (мёртвый код).
+### Подключение и инфраструктура
+
+- `engine.py`: `get_postgres_creds()` / `build_database_url()` формируют URL `postgresql+asyncpg://...` (пароль через `quote_plus`), а ленивые синглтоны `get_engine()` (`pool_pre_ping=True`) и `get_session_factory()` (`expire_on_commit=False`) управляют подключениями. Здесь же находятся `create_global_database()` и `close_engine()`.
+- `schema.py` содержит `MetaData` и все 10 определений `Table`; `bootstrap.py` — создание таблиц, DDL-патчи, восстановление корня и перенос legacy-данных.
+- `errors.py` определяет `TreeError`, а `helpers.py` — общие преобразования строк БД в словари и вспомогательные проверки.
+- **Каждая бизнес-функция сама открывает и коммитит свою сессию** через `get_session_factory()()`.
 - ORM не используется — только Core (`Table` + `MetaData`), все функции возвращают `dict[str, object]`.
 
 ### Схема данных
@@ -71,18 +75,19 @@ REST API классификатора комплектующих ПК и сер�
 
 Единственный тип бизнес-ошибки — `TreeError(ValueError)` с русским текстом. Уникальность проверяется предварительными SELECT'ами (`_category_exists_with_name` и др.), `IntegrityError` не обрабатывается — при гонке два параллельных INSERT'а дадут 500 вместо 400 (TOCTOU).
 
-## Слой API (`src/api/database.py`, ~900 строк)
+## Слой API (`src/api/routes/`)
 
-- Один роутер `/database`, внутри — 10 суб-роутеров по сущностям (categories, products, specifications, measurement-units, parameters, category-parameters, product-parameters, product-search, enumerations, service).
+- `routes/__init__.py` собирает один роутер `/database` из 10 суб-роутеров: `service`, `specifications`, `measurement_units`, `parameters`, `category_parameters`, `product_parameters`, `product_search`, `categories`, `products`, `enumerations`.
 - Эндпоинты тонкие: валидация Pydantic → конверсия payload в dict (в т.ч. `float → Decimal` через `Decimal(str(...))`) → вызов функции db-слоя → `Response(**dict)`.
-- Доступ: **все GET публичны, все POST/PATCH/PUT/DELETE требуют роль admin** (`Depends(require_admin)`).
-- Маппинг ошибок — `_raise_tree_error()` (`src/api/database.py:103`): 404, если в тексте исключения есть подстрока «не найден», иначе 400. Хрупкая эвристика — см. раздел про рефакторинг.
+- GET-маршруты публичны. Изменяющие данные POST/PATCH/PUT/DELETE требуют роль admin (`Depends(require_admin)`); исключение — публичный POST `/database/categories/{category_id}/products/search`, который только читает данные.
+- Маппинг ошибок — `_raise_tree_error()` в `src/api/errors.py`: 404, если в тексте исключения есть подстрока «не найден», иначе 400. Там же находятся общие `_to_decimal()` и `_specs_payload()`.
+- `src/api/database.py` оставлен совместимой прослойкой, экспортирующей собранный `router`.
 
 `src/api/info.py` — `GET /info/ping`. `src/api/auth.py` — самодельный токен `payload.signature` (base64-JSON + HMAC-SHA256): `POST /auth/login`, `GET /auth/me`, зависимости `get_current_user` / `require_admin`. Хранения пользователей в БД нет — только env.
 
-## Pydantic-модели (`src/api/models.py`)
+## Pydantic-модели (`src/api/schemas/`)
 
-Группы по сущностям. Основная ценность — кросс-полевые `model_validator`'ы, дублирующие CHECK'и БД на входе:
+Модели сгруппированы по сущностям и реэкспортированы через `schemas/__init__.py`; `src/api/models.py` сохраняет старый путь импорта. Основная ценность моделей — кросс-полевые `model_validator`'ы, дублирующие CHECK'и БД на входе:
 
 - `SpecificationPayload`: либо только `specification_id`, либо новая спецификация; `value` XOR `enum_value_id`; `unit_id` XOR кастомная единица (оба поля или ни одного);
 - `ParameterBaseRequest`: enum-параметр требует `enum_id` и запрещает `unit_id`; `unit_id` только для integer/real;
@@ -93,7 +98,9 @@ REST API классификатора комплектующих ПК и сер�
 
 ## Фронтенд (`src/static/`)
 
-Одностраничное приложение без сборки и фреймворков: `index.html` (hero, каталог, витрина с фильтрами, корзина, админка), `styles.css`, `app.js` (~1450 строк). В `app.js` — глобальный `state`, объект `els` с ~60 ссылками на DOM, рендер через `innerHTML`/`createElement`. Токен и корзина — в `localStorage`. Фильтрация и сортировка товаров делаются **на клиенте** по полному загруженному списку; серверный `POST /products/search` фронтенд не использует. Админские формы (CRUD категорий/товаров/параметров/перечислений) видны только при `role === "admin"` — это лишь UI, реальная защита на сервере.
+Одностраничное приложение без сборки и фреймворков: `index.html`, `styles.css` и 9 ES-модулей в `js/`. Точка входа — `js/main.js`, подключаемая через `<script type="module">`. Общие `state`, `els` и localStorage находятся в `state.js`; HTTP-обёртки — в `api.js`; загрузка данных — в `data.js`; каталог, корзина, админка и авторизация разнесены по `catalog.js`, `cart.js`, `admin.js` и `auth.js`; общие UI-функции — в `utils.js`. Циклических импортов между модулями нет.
+
+Рендер по-прежнему выполняется через `innerHTML`/`createElement`, токен и корзина хранятся в `localStorage`. Фильтрация и сортировка товаров делаются **на клиенте** по полному загруженному списку; серверный `POST /products/search` фронтенд не использует. Админские формы видны только при `role === "admin"` — это лишь UI, реальная защита находится на сервере.
 
 ## Тесты и seed-данные
 
@@ -107,21 +114,21 @@ REST API классификатора комплектующих ПК и сер�
 ## Как поддерживать
 
 1. **Локальный запуск:** `cp local_settings_template.py local_settings.py`, заполнить креды, `pip install -r requirements.txt`, `uvicorn src.main:app --reload`. Через Docker: `docker compose up --build` (БД `LNS`, Postgres 16, healthcheck перед стартом API).
-2. **Добавление эндпоинта** идёт по существующему конвейеру: модель в `models.py` (с валидаторами) → функция в `db/database.py` (открывает сессию, бросает `TreeError` с понятным текстом) → эндпоинт в `api/database.py` в нужном суб-роутере (GET — публичный, пишущий — с `require_admin`) → при необходимости форма в `app.js`.
-3. **Изменение схемы БД** сейчас требует трёх мест: определение `Table`, самописный DDL-патч в `prepare_*_schema()` (он выполняется при каждом старте), при необходимости — data-fix (как `ensure_root_category`/`migrate_legacy_specifications`). Новые патчи пишите идемпотентными (`IF EXISTS`/`IF NOT EXISTS`).
-4. **Тексты ошибок** в `TreeError` — часть контракта: от слова «не найден» зависит, вернётся 404 или 400. Переименовывая сообщения, проверяйте `_raise_tree_error`.
+2. **Добавление эндпоинта** идёт по существующему конвейеру: модель в сущностном модуле `src/api/schemas/` → функция в сущностном модуле `src/db/` (открывает сессию, бросает `TreeError` с понятным текстом) → эндпоинт в `src/api/routes/` → при необходимости форма в подходящем модуле `src/static/js/`. Публичные имена схем и db-функций реэкспортируются через соответствующие `__init__.py`; пишущие маршруты защищаются `require_admin`.
+3. **Изменение схемы БД** сейчас требует трёх мест: определение `Table` в `src/db/schema.py`, самописный DDL-патч в `src/db/bootstrap.py` (он выполняется при каждом старте), при необходимости — data-fix (как `ensure_root_category`/`migrate_legacy_specifications`). Новые патчи пишите идемпотентными (`IF EXISTS`/`IF NOT EXISTS`).
+4. **Тексты ошибок** в `TreeError` — часть контракта: от слова «не найден» зависит, вернётся 404 или 400. Переименовывая сообщения, проверяйте `_raise_tree_error()` в `src/api/errors.py`.
 5. **Перед продом:** переопределить `ADMIN_PASSWORD`, `USER_PASSWORD`, `AUTH_SECRET`; пароль БД в `docker-compose.yml` не коммитить в открытом виде.
 
-## Известные проблемы и план рефакторинга
+## Известные проблемы и следующие этапы
 
-В порядке убывания выгоды:
+Файловое разбиение и базовый набор контрактных тестов уже выполнены. Оставшиеся изменения в порядке убывания выгоды:
 
-1. **Разбить монолит `src/db/database.py`** (2900 строк, 8 сущностей) на пакет `src/db/`: `schema.py` (таблицы), `session.py` (engine/фабрика), `categories.py`, `products.py`, `parameters.py`, `enumerations.py`, `specifications.py`, `tree.py`. Публичные имена реэкспортировать через `src/db/__init__.py` — API-слой менять не придётся.
-2. **Завести Alembic.** Сейчас схема описана дважды (Table + DDL-патчи) и может разъехаться; патчи раздуваются при каждом изменении. Первый шаг — сгенерировать baseline-миграцию из текущей схемы и удалить `prepare_*_schema`.
-3. **Типизированные исключения.** Заменить `TreeError` + эвристику по подстроке на иерархию (`NotFoundError`, `ConflictError`, `ValidationError`) и маппить по типу в одном exception handler'е FastAPI. Это снимет хрупкость `_raise_tree_error` и пункт 4 из «как поддерживать».
-4. **Спустить фильтрацию в SQL.** `filter_products_by_parameters()` фильтрует в памяти, `list_products_by_category_with_parameters()` делает N+1 (`get_product` + `list_product_parameter_values` на товар, каждый — со своей сессией). Фильтры выражаются через `EXISTS` по `product_parameter_values`; заодно фронтенд сможет использовать серверный поиск вместо клиентской фильтрации полного списка.
-5. **Пагинация** на всех list-эндпоинтах и `/tree` (`limit/offset` или cursor) — сейчас всё отдаётся целиком.
-6. **Обработка гонок.** Обернуть INSERT'ы в перехват `IntegrityError` → `ConflictError` (это надёжнее, чем SELECT-before-INSERT), добавить индексы на FK и `lower(name)` для проверок уникальности.
-7. **Убрать мёртвый код:** `get_db_session()`, `src/db/main.py` (дубль `src/main.py` без статики), артефакты старых схем (`enumeration_children`, `specifications.product_id` — остались только в миграционных патчах).
-8. **Мелочи:** булевы `is_required/is_inherited` перевести с Integer 0/1 на `Boolean`; `price` на API-границе заменить с `float` на `Decimal`; в `test.py` добавить логин и конфигурируемый BASE_URL, а лучше переписать seed на прямые вызовы db-слоя и отдельно завести pytest с TestClient.
-9. **Безопасность auth** (если проект вырастет из учебного): перенести пользователей в БД с хэшированием паролей, токен заменить на стандартный JWT, рассмотреть хранение токена в httpOnly-cookie вместо localStorage.
+1. **Завести Alembic.** Сейчас схема описана дважды (`schema.py` + DDL-патчи в `bootstrap.py`) и может разъехаться; патчи раздуваются при каждом изменении. Первый шаг — сгенерировать baseline-миграцию из текущей схемы и удалить `prepare_*_schema` после проверки обновления legacy-баз.
+2. **Типизированные исключения.** Заменить `TreeError` + эвристику по подстроке на иерархию (`NotFoundError`, `ConflictError`, `ValidationError`) и маппить по типу в одном exception handler'е FastAPI. Это снимет хрупкость `_raise_tree_error` и пункт 4 из «как поддерживать».
+3. **Спустить фильтрацию в SQL.** `filter_products_by_parameters()` в `src/db/product_search.py` фильтрует в памяти, `list_products_by_category_with_parameters()` делает N+1 (`get_product` + `list_product_parameter_values` на товар, каждый — со своей сессией). Фильтры можно выразить через `EXISTS` по `product_parameter_values`; заодно фронтенд сможет использовать серверный поиск вместо клиентской фильтрации полного списка.
+4. **Пагинация** на всех list-эндпоинтах и `/tree` (`limit/offset` или cursor) — сейчас всё отдаётся целиком.
+5. **Обработка гонок и индексы.** Обернуть INSERT'ы в перехват `IntegrityError` → `ConflictError` (это надёжнее, чем SELECT-before-INSERT), добавить индексы на FK и `lower(name)` для проверок уникальности.
+6. **Типы и seed:** булевы `is_required/is_inherited` перевести с Integer 0/1 на `Boolean`; `price` на API-границе заменить с `float` на `Decimal`; в `test.py` добавить логин и конфигурируемый BASE_URL либо переписать seed на прямые вызовы db-слоя.
+7. **Безопасность auth** (если проект вырастет из учебного): перенести пользователей в БД с хэшированием паролей, токен заменить на стандартный JWT, рассмотреть хранение токена в httpOnly-cookie вместо localStorage.
+
+Подробный список оставшихся проблем находится в `problems.md`, а фактическая структура и результаты проверок рефакторинга — в `refacror.md`.

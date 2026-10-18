@@ -1,0 +1,2 @@
+class TreeError(ValueError):
+    pass

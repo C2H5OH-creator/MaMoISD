@@ -1,0 +1,146 @@
+export const state = {
+  categories: [],
+  products: [],
+  enumerations: [],
+  enumerationDetails: [],
+  enumValues: {},
+  cart: loadCart(),
+  auth: loadAuth(),
+  draftFilters: {
+    query: "",
+    categoryId: "",
+    minPrice: "",
+    maxPrice: "",
+    inStockOnly: false,
+    specName: "",
+    specValue: "",
+    sortBy: "default",
+  },
+  appliedFilters: {
+    query: "",
+    categoryId: "",
+    minPrice: "",
+    maxPrice: "",
+    inStockOnly: false,
+    specName: "",
+    specValue: "",
+    sortBy: "default",
+  },
+  editingCategoryId: null,
+  editingProductId: null,
+};
+
+export const els = {
+  statsTitle: document.querySelector("#statsTitle"),
+  categoriesCount: document.querySelector("#categoriesCount"),
+  productsCount: document.querySelector("#productsCount"),
+  specsCount: document.querySelector("#specsCount"),
+  categoryGrid: document.querySelector("#categoryGrid"),
+  productGrid: document.querySelector("#productGrid"),
+  emptyProducts: document.querySelector("#emptyProducts"),
+  cartCounts: document.querySelectorAll(".cart-count"),
+  cartItems: document.querySelector("#cartItems"),
+  emptyCart: document.querySelector("#emptyCart"),
+  cartTotal: document.querySelector("#cartTotal"),
+  clearCartButton: document.querySelector("#clearCartButton"),
+  checkoutButton: document.querySelector("#checkoutButton"),
+  searchInput: document.querySelector("#searchInput"),
+  categorySelect: document.querySelector("#categorySelect"),
+  minPriceInput: document.querySelector("#minPriceInput"),
+  maxPriceInput: document.querySelector("#maxPriceInput"),
+  inStockInput: document.querySelector("#inStockInput"),
+  specFilterSelect: document.querySelector("#specFilterSelect"),
+  specValueInput: document.querySelector("#specValueInput"),
+  sortSelect: document.querySelector("#sortSelect"),
+  applyFiltersButton: document.querySelector("#applyFiltersButton"),
+  resetFiltersButton: document.querySelector("#resetFiltersButton"),
+  filterSummary: document.querySelector("#filterSummary"),
+  toast: document.querySelector("#toast"),
+  parentCategorySelect: document.querySelector("#parentCategorySelect"),
+  productCategorySelect: document.querySelector("#productCategorySelect"),
+  categoryForm: document.querySelector("#categoryForm"),
+  productForm: document.querySelector("#productForm"),
+  enumerationForm: document.querySelector("#enumerationForm"),
+  enumValueForm: document.querySelector("#enumValueForm"),
+  parameterForm: document.querySelector("#parameterForm"),
+  adminForms: document.querySelector("#adminForms"),
+  loginForm: document.querySelector("#loginForm"),
+  logoutButton: document.querySelector("#logoutButton"),
+  authStatus: document.querySelector("#authStatus"),
+  adminMessage: document.querySelector("#adminMessage"),
+  categoryFormTitle: document.querySelector("#categoryFormTitle"),
+  productFormTitle: document.querySelector("#productFormTitle"),
+  categorySubmitButton: document.querySelector("#categorySubmitButton"),
+  productSubmitButton: document.querySelector("#productSubmitButton"),
+  categoryCancelButton: document.querySelector("#categoryCancelButton"),
+  productCancelButton: document.querySelector("#productCancelButton"),
+  specRows: document.querySelector("#specRows"),
+  addSpecButton: document.querySelector("#addSpecButton"),
+  enumValueEnumSelect: document.querySelector("#enumValueEnumSelect"),
+  enumItemTypeSelect: document.querySelector("#enumItemTypeSelect"),
+  enumValueTextWrap: document.querySelector("#enumValueTextWrap"),
+  enumChildWrap: document.querySelector("#enumChildWrap"),
+  enumChildSelect: document.querySelector("#enumChildSelect"),
+  enumValuesList: document.querySelector("#enumValuesList"),
+  parameterCategorySelect: document.querySelector("#parameterCategorySelect"),
+  parameterTypeSelect: document.querySelector("#parameterTypeSelect"),
+  parameterEnumWrap: document.querySelector("#parameterEnumWrap"),
+  parameterEnumSelect: document.querySelector("#parameterEnumSelect"),
+  categoryParametersList: document.querySelector("#categoryParametersList"),
+};
+
+function loadCart() {
+  try {
+    const rawCart = localStorage.getItem("mispris-cart");
+    if (!rawCart) {
+      return {};
+    }
+    const parsed = JSON.parse(rawCart);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed)
+        .map(([productId, quantity]) => [productId, Number(quantity)])
+        .filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function saveCart() {
+  localStorage.setItem("mispris-cart", JSON.stringify(state.cart));
+}
+
+function loadAuth() {
+  try {
+    const rawAuth = localStorage.getItem("mispris-auth");
+    if (!rawAuth) {
+      return null;
+    }
+    const auth = JSON.parse(rawAuth);
+    if (!auth?.accessToken || !auth?.role || !auth?.expiresAt) {
+      return null;
+    }
+    if (Number(auth.expiresAt) <= Date.now()) {
+      localStorage.removeItem("mispris-auth");
+      return null;
+    }
+    return auth;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuth(auth) {
+  if (!auth) {
+    localStorage.removeItem("mispris-auth");
+    return;
+  }
+  localStorage.setItem("mispris-auth", JSON.stringify(auth));
+}
+
+export function isAdmin() {
+  return state.auth?.role === "admin";
+}

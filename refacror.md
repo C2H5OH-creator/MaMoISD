@@ -1,129 +1,96 @@
-# Предложение по рефакторингу проекта
+# Рефакторинг структуры проекта
 
-Цель: разбить монолитные файлы (`src/db/database.py` — 2900 строк, `src/api/database.py` — 900 строк, `src/api/models.py` — 600 строк, `src/static/app.js` — 1450 строк) на маленькие модули по сущностям, не меняя поведение API. Это первый этап — только структура файлов. Изменения логики (Alembic, типизированные исключения, SQL-фильтрация, пагинация) — отдельными этапами после.
+**Статус: структурный этап выполнен.** Монолитные файлы разнесены на модули по сущностям без изменения HTTP API, схемы БД и поведения интерфейса. Изменения логики — Alembic, типизированные исключения, SQL-фильтрация, пагинация и индексы — в этот этап не входили.
 
-Принципы разбиения:
+## Принципы разбиения
 
-- один модуль — одна сущность;
-- публичные имена реэкспортируются через `__init__.py`, чтобы точки входа (`src/main.py`, `src/api/`) менялись минимально;
-- приватные хелперы (`_get_*_row`, `_row_to_*_dict`, `_*_exists*`) уходят в общий внутренний модуль или в модуль своей сущности;
-- сначала перенос кода как есть, правки — потом.
+- один модуль отвечает за одну сущность или инфраструктурную задачу;
+- публичные имена реэкспортируются через `__init__.py`;
+- общие приватные хелперы вынесены отдельно, специфичные остались в модуле сущности;
+- код переносился без попутных изменений SQL, текстов ошибок и имён функций;
+- старые точки импорта сохранены тонкими прослойками совместимости.
 
-## Целевая структура
+## Фактическая структура
 
-```
+```text
 src/
-├── main.py                     # без изменений (импорты поправить на новые пути)
+├── main.py
 ├── api/
-│   ├── __init__.py             # сборка api_router — без изменений
-│   ├── info.py                 # без изменений
-│   ├── auth.py                 # без изменений (179 строк — нормальный размер)
-│   ├── errors.py               # _raise_tree_error, _to_decimal, _specs_payload (общие хелперы api-слоя)
-│   ├── schemas/                # ← нынешний models.py
-│   │   ├── __init__.py         # реэкспорт всех моделей
-│   │   ├── common.py           # MessageResponse, DatabaseInfoResponse
-│   │   ├── specifications.py   # SpecificationPayload, SpecificationResponse
-│   │   ├── measurement_units.py# MeasurementUnit* (3 класса)
-│   │   ├── parameters.py       # Parameter* (4 класса)
-│   │   ├── category_parameters.py # CategoryParameter* (3 класса)
-│   │   ├── product_parameters.py  # ProductParameterValue*, ProductParameterFilter, ProductParameterSearchRequest, ProductWithParameterValuesResponse
-│   │   ├── enumerations.py     # Enumeration*, EnumerationValue* (8 классов)
-│   │   ├── categories.py       # Category* (4 класса)
-│   │   └── products.py         # Product*, ProductMoveRequest (5 классов)
-│   └── routes/                 # ← нынешний api/database.py
-│       ├── __init__.py         # router = APIRouter(prefix="/database") + include 10 суб-роутеров
+│   ├── __init__.py
+│   ├── auth.py
+│   ├── info.py
+│   ├── errors.py               # _raise_tree_error, _to_decimal, _specs_payload
+│   ├── models.py               # совместимый реэкспорт из schemas
+│   ├── database.py             # совместимый реэкспорт router из routes
+│   ├── schemas/
+│   │   ├── __init__.py         # публичный набор Pydantic-моделей
+│   │   ├── common.py
+│   │   ├── categories.py
+│   │   ├── category_parameters.py
+│   │   ├── products.py
+│   │   ├── specifications.py
+│   │   ├── measurement_units.py
+│   │   ├── parameters.py
+│   │   ├── product_parameters.py
+│   │   └── enumerations.py
+│   └── routes/
+│       ├── __init__.py         # router(prefix="/database"), include_router
 │       ├── service.py          # /info, /tables/create, /tree
-│       ├── specifications.py   # GET /specifications
-│       ├── measurement_units.py
-│       ├── parameters.py
+│       ├── categories.py
 │       ├── category_parameters.py
+│       ├── products.py
 │       ├── product_parameters.py
 │       ├── product_search.py
-│       ├── categories.py
-│       ├── products.py
-│       └── enumerations.py     # включая /enumeration-values
+│       ├── specifications.py
+│       ├── measurement_units.py
+│       ├── parameters.py
+│       └── enumerations.py
 ├── db/
-│   ├── __init__.py             # реэкспорт публичного API db-слоя
-│   ├── engine.py               # get_postgres_creds, build_database_url, get_engine,
-│   │                           # get_session_factory, close_engine, create_global_database
-│   ├── schema.py               # MetaData + все 10 определений Table (~280 строк)
-│   ├── bootstrap.py            # create_tables, ensure_root_category,
-│   │                           # prepare_enumerations_schema, prepare_specifications_schema,
-│   │                           # migrate_legacy_specifications (DDL-патчи; уйдут после Alembic)
-│   ├── errors.py               # TreeError (потом — иерархия NotFound/Conflict/Validation)
-│   ├── helpers.py              # _row_to_*_dict, _get_*_row, _validate_numeric_bounds,
-│   │                           # _decimal_to_float и прочие общие приватные хелперы
-│   ├── categories.py           # CRUD категорий + move/delete + _is_descendant
-│   ├── products.py             # CRUD товаров + move
-│   ├── specifications.py       # канонизация: _find_canonical_specification_id,
-│   │                           # _get_or_create_canonical_specification,
-│   │                           # resolve_specification_references, list_specifications
-│   ├── measurement_units.py    # CRUD единиц
-│   ├── parameters.py           # CRUD параметров + _validate_parameter_references
-│   ├── category_parameters.py  # assign/list/update/remove/copy + _list_category_descendant_ids
-│   ├── product_parameters.py   # set/list/delete значений + _validate_product_parameter_value
-│   ├── product_search.py       # list_products_by_category_with_parameters,
-│   │                           # filter_products_by_parameters, _product_matches_parameter_filter
-│   ├── enumerations.py         # CRUD перечислений и значений + _enumeration_contains_child
-│   └── tree.py                 # get_tree, get_database_summary
+│   ├── __init__.py             # публичный API слоя БД
+│   ├── database.py             # совместимый реэкспорт из src.db
+│   ├── engine.py               # креды, URL, engine, session factory, создание БД
+│   ├── schema.py               # MetaData и 10 таблиц SQLAlchemy Core
+│   ├── bootstrap.py            # create_tables, DDL-патчи, root и legacy-миграция
+│   ├── errors.py               # TreeError
+│   ├── helpers.py              # общие row/dict-хелперы и валидация
+│   ├── categories.py
+│   ├── category_parameters.py
+│   ├── products.py
+│   ├── product_parameters.py
+│   ├── product_search.py
+│   ├── specifications.py
+│   ├── measurement_units.py
+│   ├── parameters.py
+│   ├── enumerations.py
+│   └── tree.py
 └── static/
-    ├── index.html
+    ├── index.html              # подключает /static/js/main.js как ES-модуль
     ├── styles.css
-    └── js/                     # ← нынешний app.js
-        ├── api.js              # fetchJson/requestJson/submitJson, getAuthHeaders
-        ├── state.js            # state, els, localStorage (auth, корзина)
-        ├── auth.js             # логин/логаут, проверка токена
-        ├── catalog.js          # категории, витрина, фильтры/сортировка
+    └── js/
+        ├── state.js            # state, els, auth и корзина в localStorage
+        ├── api.js              # fetch-обёртки и auth-заголовки
+        ├── utils.js            # общие UI-хелперы и getCartQuantity
+        ├── data.js             # загрузка и обновление данных
+        ├── catalog.js          # категории, витрина, фильтры и сортировка
         ├── cart.js             # корзина
-        ├── admin.js            # админские формы (категории/товары/параметры/перечисления)
-        └── main.js             # инициализация, подключение как <script type="module">
+        ├── admin.js            # административные формы
+        ├── auth.js             # вход, выход и проверка токена
+        └── main.js             # инициализация и обработчики верхнего уровня
 ```
 
-## Разнесение `src/db/database.py` по файлам
+`src/api/models.py`, `src/api/database.py` и `src/db/database.py` не являются новыми бизнес-модулями: они лишь сохраняют прежние пути импорта. Основной код находится в `schemas/`, `routes/` и сущностных модулях `src/db/`.
 
-| Функции (нынешние строки) | Куда |
-|---|---|
-| `get_postgres_creds`, `build_database_url`, `get_engine`, `get_session_factory`, `close_engine`, `create_global_database` (310–389) | `db/engine.py` |
-| `get_db_session` (351) | удалить — нигде не используется |
-| 10 определений `Table` (40–305) | `db/schema.py` |
-| `TreeError` (306) | `db/errors.py` |
-| `create_tables`, `prepare_enumerations_schema`, `prepare_specifications_schema`, `migrate_legacy_specifications`, `ensure_root_category` (390–410, 542–829, 1258–1305) | `db/bootstrap.py` |
-| `_row_to_*_dict` ×8, `_decimal_to_float`, `_get_*_row` ×8, `_validate_numeric_bounds` (411–541, 830–1014) | `db/helpers.py` |
-| `_*_exists*` хелперы (903–1061) | в модуль своей сущности (categories/products/...) |
-| `_enumeration_contains_child` (1062) | `db/enumerations.py` |
-| `_find_canonical_specification_id`, `_get_or_create_canonical_specification`, `resolve_specification_references`, `list_specifications` (1094–1257, 2794) | `db/specifications.py` |
-| CRUD measurement units (1306–1419) | `db/measurement_units.py` |
-| CRUD parameters + `_validate_parameter_references` (1420–1575) | `db/parameters.py` |
-| `assign/list/update/remove/copy_category_parameters`, `_list_category_descendant_ids` (1576–1789) | `db/category_parameters.py` |
-| `set/list/delete_product_parameter_value`, `_validate_product_parameter_value`, `_count_parameter_value_fields` (1790–1997) | `db/product_parameters.py` |
-| `list_products_by_category_with_parameters`, `filter_products_by_parameters`, `_product_matches_parameter_filter` (1998–2109) | `db/product_search.py` |
-| CRUD enumerations и значений (2126–2439) | `db/enumerations.py` |
-| CRUD categories + `_is_descendant` (2110–2125, 2440–2600) | `db/categories.py` |
-| CRUD products + move (2601–2778) | `db/products.py` |
-| `get_database_summary`, `get_tree` (2779–2907) | `db/tree.py` |
+Старый `src/static/app.js` и дублирующий `src/db/main.py` удалены. Неиспользуемый `get_db_session()` не переносился. Во frontend-модулях нет циклических импортов; `data.js` связывает загрузку данных с представлениями, а общий `getCartQuantity` находится в `utils.js`.
 
-Зависимости между модулями односторонние: `schema`/`engine`/`errors`/`helpers` — базовые; сущностные модули импортируют их и друг друга по минимуму (`products` → `specifications`, `category_parameters` → `categories` и т.п.). `src/db/main.py` — удалить (дубль `src/main.py` без статики).
+## Результаты проверок
 
-## Разнесение `src/api/database.py` по файлам
+- `python -m compileall -q src settings.py test.py` — успешно.
+- `pytest -q src/tests` — **67 passed**; тесты используют отдельную PostgreSQL-базу `mispris_test`.
+- Канонический список HTTP-маршрутов `path/methods/name` до и после разбиения совпал: **49 маршрутов**, SHA256 `e8d1423675a3582327cbb4025201fa82f1411d55527617e6606ac8ad549fddd3`.
+- Все 9 JavaScript-файлов прошли проверку синтаксиса Node и линковку как ES-модули; набор из 73 функций соответствует исходному `app.js`.
+- `/` и все 9 модулей возвращаются через HTTP с кодом 200 и содержимым, совпадающим с файлами.
+- Headless Chromium через DevTools Protocol успешно выполнил smoke-сценарий: начальный рендер, применение и сброс фильтра, работа с корзиной, вход администратора, создание категории и товара со спецификацией через формы, сохранение корзины после обновления данных и выход. Ошибок runtime/console не обнаружено.
 
-Каждый суб-роутер (их уже 10, они обозначены в коде) становится отдельным файлом в `src/api/routes/` — по совпадающим именам с db-модулями, плюс `service.py`. Общее (`_raise_tree_error`, `_to_decimal`, `_specs_payload`) — в `src/api/errors.py`. `__init__.py` собирает общий `router` с префиксом `/database`.
+## Дальнейшие этапы
 
-## Разнесение `src/api/models.py` по файлам
-
-Директория `src/api/schemas/` по таблице выше: 8 файлов по группам сущностей + `common.py`. Импорты в роутерах — из пакета (`from src.api.schemas import ...`), чтобы `__init__.py` с реэкспортом скрывал внутреннее дробление.
-
-## Разнесение `src/static/app.js`
-
-ES-модули без сборки (`<script type="module" src="/static/js/main.js">`): `api.js` (все fetch-обёртки), `state.js` (state/els/localStorage), дальше по экранам — `auth.js`, `catalog.js`, `cart.js`, `admin.js`. Админку, если она разрастётся, можно потом дробить дальше на форму на файл.
-
-## Порядок работ
-
-1. Поднять текущее состояние и зафиксировать контракт: прогнать seed/`test.py` (предварительно починив в нём логин), сохранить ответы ключевых эндпоинтов как эталон для сравнения «до/после».
-2. `src/api/models.py` → `src/api/schemas/` — самый безопасный шаг (только классы, нет логики).
-3. `src/db/database.py` → пакет `src/db/`: сначала `engine.py`/`schema.py`/`errors.py`/`helpers.py`, потом сущностные модули, последним — `bootstrap.py`. После каждого переноса — прогон эталона.
-4. `src/api/database.py` → `src/api/routes/`.
-5. `app.js` → `static/js/`, проверить фронт вручную по основным сценариям.
-6. Удалить мёртвый код: `get_db_session`, `src/db/main.py`.
-7. Обновить `README.md` (раздел «Полезные файлы проекта») и `архитектура.md` под новую структуру.
-
-Правило на весь этап: не трогать логику, SQL, тексты ошибок и имена — только перенос. Любые «попутные улучшения» выносить в следующие этапы (Alembic, исключения, SQL-фильтрация, пагинация, индексы), иначе регрессии будет не отловить.
+Структурное разбиение не отменяет оставшиеся задачи из `problems.md`: нормальные миграции вместо DDL-патчей, типизированные ошибки, обработку гонок, SQL-фильтрацию, устранение N+1, пагинацию, индексы и усиление безопасности. Их следует выполнять отдельными изменениями с прогоном контрактных тестов.

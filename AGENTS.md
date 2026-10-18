@@ -15,13 +15,14 @@
 - PostgreSQL 16 и драйвер `asyncpg`.
 - Pydantic v2 для входных и выходных моделей API.
 - HTML, CSS и чистый JavaScript без фреймворков, пакетного менеджера и этапа сборки.
-- `requirements.txt` — все зафиксированные Python-зависимости приложения.
+- `requirements.txt` — зафиксированные Python-зависимости приложения; `requirements-dev.txt` дополнительно содержит `pytest` и `httpx` для контрактных тестов.
 - `Dockerfile` — образ API на `python:3.12-slim`.
 - `docker-compose.yml` — сервисы `api` и `postgres`, healthcheck БД и именованный том `pg_data`.
 - `settings.py` — импортирует `POSTGRES_CREDS` из `local_settings.py`.
 - `local_settings_template.py` — шаблон локальных параметров PostgreSQL; `local_settings.py` игнорируется Git.
+- `pytest.ini` — задаёт `src/tests` как каталог тестов и добавляет корень репозитория в `pythonpath`.
 
-В проекте нет `pyproject.toml`, `package.json`, Alembic, настроек pytest, линтера, форматтера или CI/CD. Не следует предполагать наличие этих инструментов.
+В проекте нет `pyproject.toml`, `package.json`, Alembic, линтера, форматтера или CI/CD. Не следует предполагать наличие этих инструментов.
 
 ## Структура кода
 
@@ -162,7 +163,17 @@ uvicorn src.main:app --reload
 
 ## Проверка изменений и тестирование
 
-Автоматических тестов и настроенной команды тестирования нет. Не сообщайте, что `pytest` или CI проходят, не добавив и не запустив их предварительно.
+Контрактные тесты находятся в `src/tests/`; их архитектура описана в `src/tests/README.md`. Они используют `TestClient`, настоящий PostgreSQL и отдельную базу `mispris_test`, которая очищается перед каждым тестом. Не запускайте их против рабочей БД `LNS`.
+
+Запуск из корня репозитория:
+
+```bash
+docker compose up -d postgres
+python -m pip install -r requirements-dev.txt
+pytest -q src/tests
+```
+
+Запущенный Uvicorn для тестов не требуется. CI по-прежнему не настроен; не сообщайте о прохождении проверок, не запустив их фактически.
 
 Минимальная проверка синтаксиса, не требующая PostgreSQL:
 

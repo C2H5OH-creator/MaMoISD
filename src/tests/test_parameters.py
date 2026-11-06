@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import datetime
 from typing import Any
 
@@ -40,7 +41,7 @@ def test_parameter_assignment_is_local_and_copying_is_explicit(api) -> None:
         assignment = response.json()[0]
         assert assignment["parameter_id"] == parameter["id"]
         assert assignment["priority"] == 10 and assignment["is_required"] is True
-        assert assignment["min_value"] == 1 and assignment["max_value"] == 128
+        assert Decimal(assignment["min_value"]) == Decimal("1") and Decimal(assignment["max_value"]) == Decimal("128")
         assert "is_inherited" not in assignment and "source_category_id" not in assignment
     assert api.client.get(f"/database/categories/{unrelated['id']}/parameters").json() == []
     repeated = api.client.post(
@@ -73,8 +74,8 @@ def test_copied_parameter_settings_are_independent(api) -> None:
     assert parent_response.status_code == 200, parent_response.text
     parent_snapshot = api.client.get(f"/database/categories/{parent['id']}/parameters")
     assert parent_snapshot.status_code == 200, parent_snapshot.text
-    assert parent_snapshot.json()[0]["min_value"] == 2
-    assert parent_snapshot.json()[0]["max_value"] == 64
+    assert Decimal(parent_snapshot.json()[0]["min_value"]) == Decimal("2")
+    assert Decimal(parent_snapshot.json()[0]["max_value"]) == Decimal("64")
     unchanged_child = api.client.get(f"/database/categories/{child['id']}/parameters")
     assert unchanged_child.status_code == 200, unchanged_child.text
     assert unchanged_child.json() == [child_assignment]
@@ -111,8 +112,8 @@ def test_copy_from_parent_adds_missing_parameters_without_overwriting(api) -> No
     assert len(restored.json()) == 1
     assignment = restored.json()[0]
     assert assignment["parameter_id"] == parameter["id"]
-    assert assignment["min_value"] == 1
-    assert assignment["max_value"] == 128
+    assert Decimal(assignment["min_value"]) == Decimal("1")
+    assert Decimal(assignment["max_value"]) == Decimal("128")
 
     edited = api.client.patch(
         f"/database/category-parameters/{assignment['id']}",
@@ -124,8 +125,8 @@ def test_copy_from_parent_adds_missing_parameters_without_overwriting(api) -> No
     assert child_snapshot.status_code == 200, child_snapshot.text
     assert child_snapshot.json()[0]["priority"] == 30
     assert child_snapshot.json()[0]["is_required"] is True
-    assert child_snapshot.json()[0]["min_value"] == 4
-    assert child_snapshot.json()[0]["max_value"] == 256
+    assert Decimal(child_snapshot.json()[0]["min_value"]) == Decimal("4")
+    assert Decimal(child_snapshot.json()[0]["max_value"]) == Decimal("256")
     for _ in range(2):
         repeated = api.client.post(
             f"/database/categories/{child['id']}/parameters/copy-from-parent",
@@ -147,9 +148,9 @@ def test_bulk_copy_keeps_overrides_and_category_move_keeps_values(api):
     assert copied.json() == {"copied_count": 1}
     child_parameters = api.client.get(f"/database/categories/{child['id']}/parameters").json()
     assert child_parameters[0]["id"] == own["id"]
-    assert child_parameters[0]["min_value"] == 8
-    assert child_parameters[0]["max_value"] == 256
-    assert api.client.get(f"/database/categories/{grandchild['id']}/parameters").json()[0]["min_value"] == 1
+    assert Decimal(child_parameters[0]["min_value"]) == Decimal("8")
+    assert Decimal(child_parameters[0]["max_value"]) == Decimal("256")
+    assert Decimal(api.client.get(f"/database/categories/{grandchild['id']}/parameters").json()[0]["min_value"]) == Decimal("1")
 
     product = api.create_product(child["id"], "Серверный процессор")
     api.set_parameter_value(product["id"], parameter["id"], {"val_int": 64})
@@ -223,7 +224,11 @@ def test_all_parameter_value_types(api) -> None:
         assert saved["parameter_id"] == parameter["id"]
         for value_field in VALUE_FIELDS:
             if value_field == field:
-                assert saved[value_field] == values[field]
+                if field == "val_real":
+                    assert isinstance(saved[value_field], str)
+                    assert Decimal(saved[value_field]) == Decimal(str(values[field]))
+                else:
+                    assert saved[value_field] == values[field]
             else:
                 assert saved[value_field] is None
         assert saved["parameter"]["id"] == parameter["id"]
@@ -343,7 +348,10 @@ def test_numeric_parameter_bounds(
     api.set_parameter_value(product["id"], parameter["id"], lower_bound)
     boundary_value = api.set_parameter_value(product["id"], parameter["id"], upper_bound)
     value_field, expected = next(iter(upper_bound.items()))
-    assert boundary_value[value_field] == expected
+    if value_field == "val_real":
+        assert Decimal(boundary_value[value_field]) == Decimal(str(expected))
+    else:
+        assert boundary_value[value_field] == expected
     for other_field in VALUE_FIELDS - {value_field}:
         assert boundary_value[other_field] is None
 

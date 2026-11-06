@@ -1,3 +1,6 @@
+from decimal import Decimal
+from typing import Annotated
+
 from pydantic import BaseModel, Field
 
 
@@ -15,3 +18,7 @@ class DatabaseInfoResponse(BaseModel):
     categories_count: int
     products_count: int
     specifications_count: int
+
+
+Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False)]
+NumericValue = Annotated[Decimal, Field(max_digits=18, decimal_places=6, allow_inf_nan=False)]

@@ -1,5 +1,8 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
+from src.api.schemas.common import Money
 from src.api.schemas.specifications import SpecificationPayload, SpecificationResponse
 
 
@@ -7,7 +10,8 @@ class ProductResponse(BaseModel):
     id: int
     name: str
     category_id: int
-    price: float
+    price: Money
+    status: Literal["draft", "active"]
     quantity: int
     description: str | None
     specifications: list[SpecificationResponse]
@@ -15,7 +19,7 @@ class ProductResponse(BaseModel):
 
 class ProductBaseRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255, examples=["AMD Ryzen 7 5700X"])
-    price: float = Field(ge=0, examples=[14990.0])
+    price: Money = Field(examples=["14990.00"])
     quantity: int = Field(ge=0, examples=[7])
     description: str | None = Field(
         default=None,
@@ -51,3 +55,7 @@ class ProductUpdateRequest(ProductBaseRequest):
 
 class ProductMoveRequest(BaseModel):
     new_category_id: int = Field(gt=0, examples=[4])
+
+
+class ProductStatusRequest(BaseModel):
+    status: Literal["draft", "active"]

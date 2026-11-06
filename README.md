@@ -45,6 +45,8 @@ REST API для классификатора комплектующих ПК и 
 - `product_specifications`
   хранит связи между товарами и характеристиками.
 
+Служебные таблицы: `alembic_version` хранит ревизию схемы, `catalog_write_guard` сериализует записи каталога.
+
 ### ERD-диаграмма
 
 ```mermaid
@@ -79,6 +81,7 @@ erDiagram
         string name
         int category_id FK
         numeric price
+        string status "draft|active"
         int quantity
         string description
     }
@@ -247,6 +250,7 @@ docker compose -f docker-compose.test.yml down
 - `GET /database/products/{product_id}` — получить товар
 - `POST /database/products` — создать товар
 - `PATCH /database/products/{product_id}` — изменить товар
+- `PATCH /database/products/{product_id}/status` — активировать с проверкой обязательных параметров или вернуть в черновик
 - `PATCH /database/products/{product_id}/move` — переместить товар
 - `DELETE /database/products/{product_id}` — удалить товар
 
@@ -265,6 +269,8 @@ docker compose -f docker-compose.test.yml down
   ]
 }
 ```
+
+Новые изделия имеют `status: "draft"`. Активация (`{"status":"active"}`) требует заполненных обязательных параметров. PostgreSQL проверяет типы, диапазоны, назначение категории, вложенные перечисления и конкурентные изменения. Цена, вещественные значения и границы передаются в ответах десятичными строками; для точных входных значений также используйте строки. Подробности: [docs/integrity.md](docs/integrity.md).
 
 ### Спецификации
 

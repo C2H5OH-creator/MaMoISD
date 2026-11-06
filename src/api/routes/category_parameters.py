@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, status
 
 from src.api.auth import require_admin
@@ -56,8 +54,8 @@ async def assign_parameter_to_category_endpoint(
             parameter_id=payload.parameter_id,
             priority=payload.priority,
             is_required=payload.is_required,
-            min_value=Decimal(str(payload.min_value)) if payload.min_value is not None else None,
-            max_value=Decimal(str(payload.max_value)) if payload.max_value is not None else None,
+            min_value=payload.min_value,
+            max_value=payload.max_value,
         )
     except TreeError as exc:
         _raise_tree_error(exc)
@@ -79,8 +77,8 @@ async def update_category_parameter_endpoint(
             category_parameter_id,
             priority=payload.priority,
             is_required=payload.is_required,
-            min_value=Decimal(str(payload.min_value)) if payload.min_value is not None else None,
-            max_value=Decimal(str(payload.max_value)) if payload.max_value is not None else None,
+            min_value=payload.min_value,
+            max_value=payload.max_value,
         )
     except TreeError as exc:
         _raise_tree_error(exc)

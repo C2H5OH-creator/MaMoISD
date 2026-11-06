@@ -148,7 +148,7 @@ async function deleteProduct(productId) {
 function getProductPayload(product, overrides = {}) {
   return {
     name: product.name,
-    price: Number(product.price),
+    price: String(product.price),
     quantity: Number(product.quantity),
     description: product.description ?? null,
     specifications: (product.specifications ?? []).map((specification) => ({
@@ -289,7 +289,7 @@ export async function handleProductSubmit(event) {
   const payload = {
     name: String(formData.get("name")).trim(),
     category_id: Number(formData.get("category_id")),
-    price: Number(formData.get("price")),
+    price: String(formData.get("price")).trim(),
     quantity: Number(formData.get("quantity")),
     description: description || null,
     specifications,
@@ -414,8 +414,8 @@ export async function handleParameterSubmit(event) {
       parameter_id: parameter.id,
       priority: Number(formData.get("priority") || 0),
       is_required: formData.get("is_required") === "on",
-      min_value: minValue === "" ? null : Number(minValue),
-      max_value: maxValue === "" ? null : Number(maxValue),
+      min_value: minValue === "" ? null : String(minValue),
+      max_value: maxValue === "" ? null : String(maxValue),
     });
     const selectedCategoryId = els.parameterCategorySelect.value;
     els.parameterForm.reset();
@@ -474,7 +474,7 @@ export async function handleCardAction(event) {
   event.stopPropagation();
   const id = Number(button.dataset.id);
   if (
-    ["edit-category", "delete-category", "edit-product", "delete-product"].includes(button.dataset.action)
+    ["edit-category", "delete-category", "edit-product", "delete-product", "change-product-status"].includes(button.dataset.action)
     && !isAdmin()
   ) {
     showToast("Для редактирования данных нужно войти как администратор.");
@@ -491,6 +491,17 @@ export async function handleCardAction(event) {
     editProduct(id);
   } else if (button.dataset.action === "delete-product") {
     await deleteProduct(id);
+  } else if (button.dataset.action === "change-product-status") {
+    button.disabled = true;
+    try {
+      await requestJson(`/database/products/${id}/status`, "PATCH", {status: button.dataset.status});
+      setAdminMessage(button.dataset.status === "active" ? "Изделие активировано: обязательные параметры заполнены." : "Изделие переведено в черновик.");
+      await loadData();
+    } catch (error) {
+      setAdminMessage(`Ошибка изменения состояния: ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
   } else if (button.dataset.action === "increase-cart") {
     setCartQuantity(id, getCartQuantity(id) + 1);
   } else if (button.dataset.action === "decrease-cart") {

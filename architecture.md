@@ -41,7 +41,7 @@ API не создаёт БД, таблицы или корень и не исп�
 ### Подключение и инфраструктура
 
 - `engine.py`: `get_postgres_creds()` / `build_database_url()` формируют URL `postgresql+asyncpg://...` через `SQLAlchemy URL.create`, а ленивые синглтоны `get_engine()` (`pool_pre_ping=True`) и `get_session_factory()` (`expire_on_commit=False`) управляют подключениями. Здесь же находится `close_engine()`; создания БД нет.
-- `schema.py` содержит `MetaData` и 10 прикладных `Table`. `migrations.py` проверяет версию БД, `root.py` только читает корень. `bootstrap.py` удалён.
+- `schema.py` содержит `MetaData`, 10 прикладных таблиц и служебную `catalog_write_guard`. `migrations.py` проверяет версию БД, `root.py` только читает корень. `bootstrap.py` удалён.
 - `migrations/versions/0001_initial_schema.py` содержит замороженную исходную схему и создание корня. `migrations/env.py` поддерживает asyncpg, autogenerate и offline SQL; `validation.py` и `baseline_checks.json` проверяют подключение существующей схемы. `alembic_version` — служебная таблица истории. Ревизии не зависят от меняющейся модели приложения.
 - `errors.py` определяет `TreeError`, а `helpers.py` — общие преобразования строк БД в словари и вспомогательные проверки.
 - **Каждая бизнес-функция сама открывает свою сессию** через `get_session_factory()()`; записи явно коммитятся, чтения не создают и не исправляют данные.
@@ -51,18 +51,22 @@ API не создаёт БД, таблицы или корень и не исп�
 
 | Таблица | Назначение | Ключевые особенности |
 |---|---|---|
-| `categories` | Дерево категорий | `parent_id` (RESTRICT), `UNIQUE(parent_id, name)`, глобально уникальный `lower(code)`, `sort_order`, необязательный FK `quantity_unit_id` |
-| `products` | Конечные изделия | FK `category_id` (RESTRICT), `price Numeric(12,2)`, `quantity`, CHECK `>= 0`, `UNIQUE(category_id, name)` |
+| `categories` | Дерево категорий | `parent_id` (RESTRICT), уникальный индекс `(parent_id, lower(btrim(name)))`, глобально уникальный `lower(code)`, `sort_order`, необязательный FK `quantity_unit_id` |
+| `products` | Конечные изделия | FK `category_id` (RESTRICT), `price Numeric(12,2)`, `quantity`, CHECK `>= 0`, уникальный индекс `(category_id, lower(btrim(name)))`, `status draft/active` |
 | `specifications` | Справочник уникальных характеристик | `value` XOR `enum_value_id`; `unit_id` XOR пара `custom_unit_*`; enum-значение не может иметь единицу |
 | `product_specifications` | M:N товар ↔ спецификация | составной PK `(product_id, specification_id)`, CASCADE |
-| `measurement_units` | Единицы измерения | `UNIQUE(full_name)`, `UNIQUE(short_name)` |
+| `measurement_units` | Единицы измерения | уникальные нормализованные названия; сокращения сохраняют регистр |
 | `parameters` | Метаданные параметров | `parameter_type ∈ {integer, real, string, datetime, enum}`, CHECK согласованности типа с `unit_id`/`enum_id` |
 | `category_parameters` | Самостоятельные назначения параметров категории | `priority`, `is_required Boolean`, `min_value/max_value`, `UNIQUE(category_id, parameter_id)`; признаков действующего наследования нет |
 | `product_parameter_values` | Значения параметров изделия | 5 nullable-колонок (`val_real/val_int/val_str/val_datetime/enum_value_id`), CHECK «ровно одно заполнено» через `(x IS NOT NULL)::int` |
-| `enumerations` | Классификаторы | `UNIQUE(name)` |
+| `enumerations` | Классификаторы | уникальный индекс `lower(btrim(name))` |
 | `enumeration_values` | Элементы классификаторов | `item_type ∈ {value, enum}` — значение или ссылка на вложенное перечисление `child_enum_id`; CHECK «ровно один payload», запрет self-child |
 
-Кроме PK/UNIQUE добавлен уникальный функциональный индекс обозначений категорий. Часть выборок по FK уже покрыта ведущими колонками составных UNIQUE; остальные индексы будут подбираться под SQL-поиск.
+Уникальность имён и обозначений закреплена функциональными индексами; отдельный частичный индекс ограничивает корень. Часть выборок по FK уже покрыта ведущими колонками составных UNIQUE; остальные индексы будут подбираться под SQL-поиск.
+
+### Целостность в PostgreSQL
+
+Ревизия `0003` устанавливает SQL-функции и триггеры из замороженного `migrations/sql/0003_integrity.sql`. Записи сериализуются обновлением одной служебной строки; это защищает от гонок и конфликтующих снимков. Отложенные проверки контролируют значения, назначения и полноту активного изделия при commit. Черновики допускают неполноту; все существующие значения корректны независимо от статуса. Метаданные используемых параметров и единиц, перемещения и вложенные enum-связи защищены от нарушения инвариантов. Чтения строку сериализации не меняют. Правила и компромисс последовательной записи описаны в [docs/integrity.md](docs/integrity.md).
 
 ### Ключевая бизнес-логика
 
@@ -76,14 +80,14 @@ API не создаёт БД, таблицы или корень и не исп�
 
 ### Ошибки
 
-Единственный тип бизнес-ошибки — `TreeError(ValueError)` с русским текстом. Уникальность проверяется предварительными SELECT'ами (`_category_exists_with_name` и др.), `IntegrityError` не обрабатывается — при гонке два параллельных INSERT'а дадут 500 вместо 400 (TOCTOU).
+Прикладные проверки используют `TreeError`. Общий обработчик `DBAPIError` возвращает 400 для известных нарушений ограничений и ошибок данных, 409 для конфликтов сериализации и deadlock; SQL и параметры запроса в ответ не включаются. Неизвестные серверные ошибки не маскируются.
 
 ## Слой API (`src/api/routes/`)
 
 - `routes/__init__.py` собирает один роутер `/database` из 10 суб-роутеров: `service`, `specifications`, `measurement_units`, `parameters`, `category_parameters`, `product_parameters`, `product_search`, `categories`, `products`, `enumerations`.
-- Эндпоинты тонкие: валидация Pydantic → конверсия payload в dict (в т.ч. `float → Decimal` через `Decimal(str(...))`) → вызов функции db-слоя → `Response(**dict)`.
+- Эндпоинты тонкие: валидация Pydantic → конверсия payload в dict с сохранением Decimal → вызов функции db-слоя → `Response(**dict)`.
 - GET-маршруты публичны. Изменяющие данные POST/PATCH/PUT/DELETE требуют роль admin (`Depends(require_admin)`); исключение — публичный POST `/database/categories/{category_id}/products/search`, который только читает данные.
-- Маппинг ошибок — `_raise_tree_error()` в `src/api/errors.py`: 404, если в тексте исключения есть подстрока «не найден», иначе 400. Там же находятся общие `_to_decimal()` и `_specs_payload()`.
+- Маппинг ошибок — `_raise_tree_error()` в `src/api/errors.py`: 404, если в тексте исключения есть подстрока «не найден», иначе 400. Там же находятся обработчик ошибок БД и `_specs_payload()`; промежуточная конверсия из float удалена.
 - `src/api/database.py` оставлен совместимой прослойкой, экспортирующей собранный `router`.
 
 `src/api/info.py` — `GET /info/ping`. `src/api/auth.py` — самодельный токен `payload.signature` (base64-JSON + HMAC-SHA256): `POST /auth/login`, `GET /auth/me`, зависимости `get_current_user` / `require_admin`. Хранения пользователей в БД нет — только env.
@@ -97,7 +101,7 @@ API не создаёт БД, таблицы или корень и не исп�
 - `ProductParameterValueRequest` / `ProductParameterFilter`: ровно одно из пяти полей значения; оператор фильтра ∈ {eq, contains, gte, lte};
 - `CategoryParameter*`: `min_value ≤ max_value`.
 
-Обратите внимание: на API-границе числа — `float` (включая `price`), в БД — `Numeric/Decimal`; конверсия на границе слоёв.
+Цена, вещественные значения и диапазоны используют Decimal в моделях и слое БД, в JSON-ответах — десятичные строки. Точность согласована с Numeric(12,2) и Numeric(18,6); формы отправляют строки.
 
 ## Фронтенд (`src/static/`)
 
@@ -132,8 +136,8 @@ API не создаёт БД, таблицы или корень и не исп�
 2. **Типизированные исключения.** Заменить `TreeError` + эвристику по подстроке на иерархию (`NotFoundError`, `ConflictError`, `ValidationError`) и маппить по типу в одном exception handler'е FastAPI. Это снимет хрупкость `_raise_tree_error` и пункт 4 из «как поддерживать».
 3. **Спустить фильтрацию в SQL.** `filter_products_by_parameters()` в `src/db/product_search.py` фильтрует в памяти, `list_products_by_category_with_parameters()` делает N+1 (`get_product` + `list_product_parameter_values` на товар, каждый — со своей сессией). Фильтры можно выразить через `EXISTS` по `product_parameter_values`; заодно фронтенд сможет использовать серверный поиск вместо клиентской фильтрации полного списка.
 4. **Пагинация** на всех list-эндпоинтах и `/tree` (`limit/offset` или cursor) — сейчас всё отдаётся целиком.
-5. **Обработка гонок и индексы.** Обернуть INSERT'ы в перехват `IntegrityError` → `ConflictError` (это надёжнее, чем SELECT-before-INSERT), добавить индексы на FK и `lower(name)` для проверок уникальности.
-6. **Типы и seed:** `is_required` уже Boolean, неоднозначные признаки наследования удалены; числовые модели API ещё нужно перевести с `float` на `Decimal`. В `test.py` добавить логин, обязательные обозначения категорий и конфигурируемый BASE_URL либо переписать seed на прямые вызовы db-слоя.
+5. **Гонки и уникальность защищены в БД.** Дополнительные индексы для SQL-поиска подбираются на этапе 6 по планам запросов.
+6. **Типы и seed:** `is_required` уже Boolean, неоднозначные признаки наследования удалены; числовые модели API переведены на Decimal. В `test.py` добавить логин, обязательные обозначения категорий и конфигурируемый BASE_URL либо переписать seed на прямые вызовы db-слоя.
 7. **Безопасность auth** (если проект вырастет из учебного): перенести пользователей в БД с хэшированием паролей, токен заменить на стандартный JWT, рассмотреть хранение токена в httpOnly-cookie вместо localStorage.
 
 Подробный список оставшихся проблем находится в `problems.md`, а фактическая структура и результаты проверок рефакторинга — в `refacror.md`.

@@ -125,14 +125,17 @@ async def _is_descendant(
     category_id: int,
     possible_ancestor_id: int,
 ) -> bool:
-    current_id = possible_ancestor_id
-    while current_id is not None:
-        if current_id == category_id:
-            return True
-        current_id = await session.scalar(
-            select(categories_table.c.parent_id).where(categories_table.c.id == current_id)
+    ancestors = select(categories_table.c.id, categories_table.c.parent_id).where(
+        categories_table.c.id == possible_ancestor_id
+    ).cte("ancestors", recursive=True)
+    ancestors = ancestors.union(
+        select(categories_table.c.id, categories_table.c.parent_id).join(
+            ancestors, categories_table.c.id == ancestors.c.parent_id
         )
-    return False
+    )
+    return await session.scalar(
+        select(ancestors.c.id).where(ancestors.c.id == category_id).limit(1)
+    ) is not None
 
 
 async def move_category(category_id: int, new_parent_id: int) -> dict[str, object]:

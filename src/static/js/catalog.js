@@ -315,6 +315,7 @@ export function renderProducts() {
     const adminActions = isAdmin()
       ? `
           <button type="button" data-action="edit-product" data-id="${product.id}">Изменить</button>
+          <button type="button" data-action="change-product-status" data-id="${product.id}" data-status="${product.status === "active" ? "draft" : "active"}">${product.status === "active" ? "В черновик" : "Проверить и активировать"}</button>
           <button type="button" data-action="delete-product" data-id="${product.id}">Удалить</button>
         `
       : "";
@@ -331,6 +332,7 @@ export function renderProducts() {
         <div class="meta">
           <span>${categoryName}</span>
           <span>Остаток: ${product.quantity}</span>
+          <span>${product.status === "active" ? "Активное изделие" : "Черновик"}</span>
         </div>
         <div class="card-actions">
           <button type="button" data-action="add-to-cart" data-id="${product.id}">${addToCartText}</button>

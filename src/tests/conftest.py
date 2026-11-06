@@ -167,7 +167,7 @@ class ApiActions:
         category_id: int,
         name: str,
         *,
-        price: float = 1000.0,
+        price: float | str = 1000.0,
         quantity: int = 1,
         description: str | None = None,
         specifications: list[dict[str, Any]] | None = None,
@@ -260,8 +260,8 @@ class ApiActions:
         *,
         priority: int = 0,
         is_required: bool = False,
-        min_value: float | None = None,
-        max_value: float | None = None,
+        min_value: float | str | None = None,
+        max_value: float | str | None = None,
     ) -> dict[str, Any]:
         response = self.client.post(
             f"/database/categories/{category_id}/parameters",
@@ -297,3 +297,32 @@ def api(
     clean_database: None,
 ) -> ApiActions:
     return ApiActions(app_client, admin_headers)
+
+
+@pytest.fixture
+def migration_database():
+    from src.db.engine import build_database_url, get_postgres_creds
+    from src.db.migrations import get_alembic_config
+    from src.tests.db_support import _connect
+
+    database = f"mispris_migration_{uuid4().hex}_test"
+    assert get_postgres_creds()["database"].endswith("_test")
+
+    async def manage(create):
+        assert database.startswith("mispris_migration_") and database.endswith("_test")
+        connection = await _connect(get_postgres_creds()["database"])
+        try:
+            if create:
+                await connection.execute(f'CREATE DATABASE "{database}"')
+            else:
+                await connection.execute(f'DROP DATABASE "{database}"')
+        finally:
+            await connection.close()
+
+    asyncio.run(manage(True))
+    config = get_alembic_config()
+    config.attributes["database_url"] = build_database_url(database)
+    try:
+        yield database, config
+    finally:
+        asyncio.run(manage(False))

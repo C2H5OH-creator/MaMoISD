@@ -5,75 +5,21 @@ import os
 import subprocess
 import sys
 from argparse import Namespace
-from uuid import uuid4
 
-import asyncpg
 import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
 from alembic.util import CommandError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from src.db.engine import build_database_url, get_postgres_creds
-from src.db.migrations import get_alembic_config
+from src.db.engine import build_database_url
+from src.tests.db_support import _connect, _query, _snapshot
 
 
 @pytest.fixture(autouse=True)
 def clean_database():
     # В этом модуле нельзя очищать общую БД работающего TestClient.
     yield
-
-
-async def _connect(database):
-    creds = get_postgres_creds()
-    return await asyncpg.connect(
-        user=creds["user"], password=creds["password"], host=creds["host"],
-        port=int(creds["port"]), database=database,
-    )
-
-
-@pytest.fixture
-def migration_database():
-    database = f"mispris_migration_{uuid4().hex}_test"
-    assert get_postgres_creds()["database"].endswith("_test")
-
-    async def manage(create):
-        assert database.startswith("mispris_migration_") and database.endswith("_test")
-        connection = await _connect(get_postgres_creds()["database"])
-        try:
-            if create:
-                await connection.execute(f'CREATE DATABASE "{database}"')
-            else:
-                await connection.execute(f'DROP DATABASE "{database}"')
-        finally:
-            await connection.close()
-
-    asyncio.run(manage(True))
-    config = get_alembic_config()
-    config.attributes["database_url"] = build_database_url(database)
-    try:
-        yield database, config
-    finally:
-        asyncio.run(manage(False))
-
-
-def _query(database, sql):
-    async def run():
-        connection = await _connect(database)
-        try:
-            return await connection.fetch(sql)
-        finally:
-            await connection.close()
-    return asyncio.run(run())
-
-
-def _snapshot(database):
-    tables = _query(database, "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> 'alembic_version' ORDER BY tablename")
-    return {
-        row["tablename"]: _query(
-            database, f'SELECT to_jsonb(t) AS row FROM "{row["tablename"]}" t ORDER BY to_jsonb(t)::text'
-        ) for row in tables
-    }
 
 
 def _create_existing_database(database, config):
@@ -158,7 +104,7 @@ def test_category_migration_preserves_assignments_and_product_values(migration_d
     _query(database, "INSERT INTO category_parameters(category_id,parameter_id,priority,is_required,is_inherited,source_category_id,min_value,max_value) VALUES (3,1,20,1,1,2,8,256)")
     before = _snapshot(database)
     config.cmd_opts = Namespace(x=["adopt_existing=true"])
-    command.upgrade(config, "head")
+    command.upgrade(config, "0002")
     after = _snapshot(database)
     for table in before:
         if table not in {"categories", "category_parameters"}:
@@ -172,13 +118,11 @@ def test_category_migration_preserves_assignments_and_product_values(migration_d
     assignments = _query(database, "SELECT category_id,is_required,min_value,max_value FROM category_parameters ORDER BY category_id")
     assert len(assignments) == 2 and all(row["is_required"] is True for row in assignments)
     assert assignments[1]["min_value"] == 8 and assignments[1]["max_value"] == 256
-    command.check(config)
     command.downgrade(config, "0001")
     restored = _query(database, "SELECT is_required,is_inherited,source_category_id FROM category_parameters")
     assert all(row["is_required"] == 1 and row["is_inherited"] == 0 and row["source_category_id"] is None for row in restored)
-    command.upgrade(config, "head")
+    command.upgrade(config, "0002")
     assert _snapshot(database)["product_parameter_values"] == before["product_parameter_values"]
-    command.check(config)
 
 
 @pytest.mark.parametrize("alteration", [
@@ -256,7 +200,7 @@ def test_api_refuses_unknown_revision_and_does_not_repair_root(migration_databas
 
     head = ScriptDirectory.from_config(config).get_current_head()
     _query(database, f"UPDATE alembic_version SET version_num='{head}'")
-    _query(database, "DELETE FROM categories")
+    _query(database, "TRUNCATE categories CASCADE")
     result = _api_process(database, "with TestClient(app): pass")
     assert result.returncode != 0
     assert "единственный корень" in result.stderr

@@ -23,7 +23,7 @@ async def _find_canonical_specification_id(
     custom_unit_short_name: str | None = None,
 ) -> int | None:
     stmt = select(specifications_table.c.id).where(
-        func.lower(specifications_table.c.name) == name.lower(),
+        func.lower(func.btrim(specifications_table.c.name)) == name.strip().lower(),
     )
     if enum_value_id is not None:
         stmt = stmt.where(

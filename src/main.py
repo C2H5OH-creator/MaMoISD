@@ -4,8 +4,10 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DBAPIError
 
 from src.api import api_router
+from src.api.errors import database_error_handler
 from src.db.engine import close_engine
 from src.db.migrations import check_database_ready
 
@@ -23,6 +25,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="МиСПрИС API", lifespan=lifespan)
+app.add_exception_handler(DBAPIError, database_error_handler)
 app.include_router(api_router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 

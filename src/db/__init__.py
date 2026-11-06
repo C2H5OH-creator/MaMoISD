@@ -64,6 +64,7 @@ from src.db.products import (
     get_product,
     list_products,
     move_product,
+    set_product_status,
     update_product,
 )
 from src.db.schema import (
@@ -133,6 +134,7 @@ __all__ = [
     "metadata",
     "move_category",
     "move_product",
+    "set_product_status",
     "parameters_table",
     "product_parameter_values_table",
     "product_specifications_table",

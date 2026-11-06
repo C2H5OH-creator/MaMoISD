@@ -18,7 +18,7 @@ async def _measurement_unit_exists(
     if full_name is not None:
         conditions.append(func.lower(measurement_units_table.c.full_name) == full_name.lower())
     if short_name is not None:
-        conditions.append(func.lower(measurement_units_table.c.short_name) == short_name.lower())
+        conditions.append(measurement_units_table.c.short_name == short_name)
     if not conditions:
         return False
 

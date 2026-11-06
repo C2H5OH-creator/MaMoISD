@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -21,7 +22,7 @@ def test_product_crud_and_move(
     )
 
     assert product["category_id"] == source["id"]
-    assert product["price"] == 14990.0
+    assert Decimal(product["price"]) == Decimal("14990.0")
     assert product["quantity"] == 7
     assert product["specifications"][0]["name"] == "Socket"
 

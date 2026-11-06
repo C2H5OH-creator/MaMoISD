@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -27,7 +28,6 @@ categories_table = Table(
     Column("quantity_unit_id", Integer, ForeignKey("measurement_units.id", ondelete="RESTRICT", name="fk_categories_quantity_unit_id")),
     CheckConstraint("btrim(code) <> ''", name="ck_categories_code_not_blank"),
     CheckConstraint("sort_order >= 0", name="ck_categories_sort_order_non_negative"),
-    UniqueConstraint("parent_id", "name", name="uq_categories_parent_name"),
 )
 Index("uq_categories_code_lower", func.lower(categories_table.c.code), unique=True)
 
@@ -40,9 +40,9 @@ products_table = Table(
     Column("price", Numeric(12, 2), nullable=False),
     Column("quantity", Integer, nullable=False, server_default="0"),
     Column("description", String(1000)),
+    Column("status", String(10), nullable=False, server_default="draft"),
     CheckConstraint("price >= 0", name="ck_products_price_non_negative"),
     CheckConstraint("quantity >= 0", name="ck_products_quantity_non_negative"),
-    UniqueConstraint("category_id", "name", name="uq_products_category_name"),
 )
 
 enumerations_table = Table(
@@ -53,7 +53,6 @@ enumerations_table = Table(
     Column("description", String(1000)),
     Column("created_at", DateTime, nullable=False, server_default=func.now()),
     Column("updated_at", DateTime, nullable=False, server_default=func.now()),
-    UniqueConstraint("name", name="uq_enumerations_name"),
 )
 
 enumeration_values_table = Table(
@@ -96,7 +95,6 @@ enumeration_values_table = Table(
         "child_enum_id IS NULL OR enum_id <> child_enum_id",
         name="ck_enumeration_values_not_self_child",
     ),
-    UniqueConstraint("enum_id", "value", name="uq_enumeration_values_enum_value"),
     UniqueConstraint("enum_id", "child_enum_id", name="uq_enumeration_values_enum_child"),
 )
 
@@ -107,8 +105,6 @@ measurement_units_table = Table(
     Column("full_name", String(255), nullable=False),
     Column("short_name", String(50), nullable=False),
     Column("description", String(1000)),
-    UniqueConstraint("full_name", name="uq_measurement_units_full_name"),
-    UniqueConstraint("short_name", name="uq_measurement_units_short_name"),
 )
 
 parameters_table = Table(
@@ -151,7 +147,6 @@ parameters_table = Table(
         ")",
         name="ck_parameters_type_references",
     ),
-    UniqueConstraint("code", name="uq_parameters_code"),
 )
 
 category_parameters_table = Table(
@@ -278,4 +273,41 @@ product_specifications_table = Table(
         ForeignKey("specifications.id", ondelete="CASCADE"),
         primary_key=True,
     ),
+)
+
+
+# Ограничения и индексы ревизии 0003. Имена совпадают с миграцией.
+for table, name, expressions, predicate in [
+    (categories_table, "uq_categories_parent_name_lower", [categories_table.c.parent_id, func.lower(func.btrim(categories_table.c.name))], None),
+    (products_table, "uq_products_category_name_lower", [products_table.c.category_id, func.lower(func.btrim(products_table.c.name))], None),
+    (parameters_table, "uq_parameters_code_lower", [func.lower(func.btrim(parameters_table.c.code))], None),
+    (enumerations_table, "uq_enumerations_name_lower", [func.lower(func.btrim(enumerations_table.c.name))], None),
+    (measurement_units_table, "uq_measurement_units_full_name_lower", [func.lower(func.btrim(measurement_units_table.c.full_name))], None),
+    (measurement_units_table, "uq_measurement_units_short_name_trim", [func.btrim(measurement_units_table.c.short_name)], None),
+    (enumeration_values_table, "uq_enumeration_values_enum_value_lower", [enumeration_values_table.c.enum_id, func.lower(func.btrim(enumeration_values_table.c.value))], enumeration_values_table.c.item_type == "value"),
+]:
+    Index(name, *expressions, unique=True, postgresql_where=predicate)
+Index("uq_categories_single_root", categories_table.c.parent_id, unique=True,
+      postgresql_where=categories_table.c.parent_id.is_(None), postgresql_nulls_not_distinct=True)
+
+for table, name, expression in [
+    (categories_table, "ck_categories_name_not_blank", "btrim(name) <> ''"),
+    (products_table, "ck_products_name_not_blank", "btrim(name) <> ''"),
+    (products_table, "ck_products_price_finite", "price <> 'NaN'::numeric"),
+    (products_table, "ck_products_status", "status IN ('draft','active')"),
+    (parameters_table, "ck_parameters_text_not_blank", "btrim(code) <> '' AND btrim(name) <> ''"),
+    (enumerations_table, "ck_enumerations_name_not_blank", "btrim(name) <> ''"),
+    (enumeration_values_table, "ck_enumeration_values_value_not_blank", "item_type <> 'value' OR btrim(value) <> ''"),
+    (measurement_units_table, "ck_measurement_units_text_not_blank", "btrim(full_name) <> '' AND btrim(short_name) <> ''"),
+    (category_parameters_table, "ck_category_parameters_bounds_finite", "min_value IS DISTINCT FROM 'NaN'::numeric AND max_value IS DISTINCT FROM 'NaN'::numeric"),
+    (product_parameter_values_table, "ck_product_parameter_values_real_finite", "val_real IS DISTINCT FROM 'NaN'::numeric"),
+    (specifications_table, "ck_specifications_name_not_blank", "btrim(name) <> ''"),
+]:
+    table.append_constraint(CheckConstraint(expression, name=name))
+
+catalog_write_guard_table = Table(
+    "catalog_write_guard", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("revision", BigInteger, nullable=False, server_default="0"),
+    CheckConstraint("id = 1", name="ck_catalog_write_guard_singleton"),
 )

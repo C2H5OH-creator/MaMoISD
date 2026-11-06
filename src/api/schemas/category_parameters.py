@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field, model_validator
 
+from src.api.schemas.common import NumericValue
 from src.api.schemas.parameters import ParameterResponse
 
 
@@ -7,8 +8,8 @@ class CategoryParameterCreateRequest(BaseModel):
     parameter_id: int = Field(gt=0, examples=[1])
     priority: int = Field(default=0, ge=0, examples=[10])
     is_required: bool = Field(default=False, examples=[True])
-    min_value: float | None = Field(default=None, examples=[1])
-    max_value: float | None = Field(default=None, examples=[100])
+    min_value: NumericValue | None = Field(default=None, examples=[1])
+    max_value: NumericValue | None = Field(default=None, examples=[100])
 
     @model_validator(mode="after")
     def validate_bounds(self):
@@ -21,8 +22,8 @@ class CategoryParameterCreateRequest(BaseModel):
 class CategoryParameterUpdateRequest(BaseModel):
     priority: int = Field(default=0, ge=0, examples=[10])
     is_required: bool = Field(default=False, examples=[True])
-    min_value: float | None = Field(default=None, examples=[1])
-    max_value: float | None = Field(default=None, examples=[100])
+    min_value: NumericValue | None = Field(default=None, examples=[1])
+    max_value: NumericValue | None = Field(default=None, examples=[100])
 
     @model_validator(mode="after")
     def validate_bounds(self):
@@ -38,8 +39,8 @@ class CategoryParameterResponse(BaseModel):
     parameter_id: int
     priority: int
     is_required: bool
-    min_value: float | None
-    max_value: float | None
+    min_value: NumericValue | None
+    max_value: NumericValue | None
     parameter: ParameterResponse | None = None
 
 

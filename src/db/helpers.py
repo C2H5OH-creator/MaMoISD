@@ -83,8 +83,8 @@ def _row_to_category_parameter_dict(row) -> dict[str, object]:
         "parameter_id": int(row.parameter_id),
         "priority": int(row.priority),
         "is_required": bool(row.is_required),
-        "min_value": float(row.min_value) if row.min_value is not None else None,
-        "max_value": float(row.max_value) if row.max_value is not None else None,
+        "min_value": row.min_value,
+        "max_value": row.max_value,
         "parameter": parameter,
     }
 
@@ -105,7 +105,7 @@ def _row_to_product_parameter_value_dict(row) -> dict[str, object]:
         "id": int(row.id),
         "product_id": int(row.product_id),
         "parameter_id": int(row.parameter_id),
-        "val_real": float(row.val_real) if row.val_real is not None else None,
+        "val_real": row.val_real,
         "val_int": int(row.val_int) if row.val_int is not None else None,
         "val_str": str(row.val_str) if row.val_str is not None else None,
         "val_datetime": row.val_datetime,
@@ -141,10 +141,6 @@ def _row_to_enumeration_value_dict(row) -> dict[str, object]:
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
-
-
-def _decimal_to_float(value: Decimal) -> float:
-    return float(value.quantize(Decimal("0.01")))
 
 
 async def _get_category_row(session: AsyncSession, category_id: int):

@@ -1,7 +1,8 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.engine import get_session_factory
@@ -13,6 +14,7 @@ from src.db.helpers import (
     _get_product_parameter_value_row,
     _get_product_row,
     _row_to_product_parameter_value_dict,
+    _row_to_parameter_dict,
 )
 from src.db.schema import parameters_table, product_parameter_values_table
 
@@ -109,7 +111,7 @@ async def _validate_product_parameter_value(
             raise TreeError(f"Значение перечисления с id={enum_value_id} не найдено")
         if enum_value["item_type"] != "value":
             raise TreeError("Параметр enum должен ссылаться на конечное значение перечисления")
-        if int(enum_value["enum_id"]) != int(parameter["enum_id"]):
+        if not await session.scalar(select(func.mispris_enum_contains_value(int(parameter["enum_id"]), enum_value_id))):
             raise TreeError("Значение перечисления не относится к перечислению параметра")
         values["enum_value_id"] = enum_value_id
         return values
@@ -154,32 +156,16 @@ async def set_product_parameter_value(
             enum_value_id=enum_value_id,
         )
 
-        existing_value = await _get_product_parameter_value_row(
-            session,
-            product_id=product_id,
-            parameter_id=parameter_id,
+        result = await session.execute(
+            insert(product_parameter_values_table)
+            .values(product_id=product_id, parameter_id=parameter_id, **values)
+            .on_conflict_do_update(index_elements=["product_id", "parameter_id"], set_=values)
+            .returning(product_parameter_values_table)
         )
-        if existing_value is None:
-            result = await session.execute(
-                insert(product_parameter_values_table)
-                .values(product_id=product_id, parameter_id=parameter_id, **values)
-                .returning(product_parameter_values_table.c.id)
-            )
-            value_id = int(result.scalar_one())
-        else:
-            value_id = int(existing_value["id"])
-            await session.execute(
-                update(product_parameter_values_table)
-                .where(product_parameter_values_table.c.id == value_id)
-                .values(**values)
-            )
+        payload = _row_to_product_parameter_value_dict(result.mappings().one())
+        payload["parameter"] = _row_to_parameter_dict(parameter)
         await session.commit()
-
-    values = await list_product_parameter_values(product_id)
-    for value in values:
-        if int(value["id"]) == value_id:
-            return value
-    raise RuntimeError("Product parameter value not found after save")
+        return payload
 
 
 async def list_product_parameter_values(product_id: int) -> list[dict[str, object]]:

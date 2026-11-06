@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.db.engine import get_session_factory
 from src.db.errors import TreeError
 from src.db.helpers import (
-    _decimal_to_float,
     _get_category_row,
     _get_product_row,
     _row_to_spec_dict,
@@ -105,7 +104,8 @@ async def get_product(product_id: int) -> dict[str, object]:
             "id": int(product["id"]),
             "name": str(product["name"]),
             "category_id": int(product["category_id"]),
-            "price": _decimal_to_float(product["price"]),
+            "price": product["price"],
+            "status": str(product["status"]),
             "quantity": int(product["quantity"]),
             "description": product["description"],
             "specifications": [
@@ -207,3 +207,14 @@ async def delete_product(product_id: int) -> None:
             )
         await session.execute(delete(products_table).where(products_table.c.id == product_id))
         await session.commit()
+
+
+async def set_product_status(product_id: int, status: str) -> dict[str, object]:
+    if status not in {"draft", "active"}:
+        raise TreeError("Недопустимое состояние изделия")
+    async with get_session_factory()() as session:
+        if await _get_product_row(session, product_id) is None:
+            raise TreeError(f"Изделие с id={product_id} не найдено")
+        await session.execute(update(products_table).where(products_table.c.id == product_id).values(status=status))
+        await session.commit()
+    return await get_product(product_id)

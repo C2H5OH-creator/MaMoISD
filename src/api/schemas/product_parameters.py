@@ -2,13 +2,14 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.api.schemas.common import NumericValue
 from src.api.schemas.parameters import ParameterResponse
 from src.api.schemas.products import ProductResponse
 
 
 class ProductParameterValueRequest(BaseModel):
-    val_real: float | None = Field(default=None, examples=[3.5])
-    val_int: int | None = Field(default=None, examples=[8])
+    val_real: NumericValue | None = Field(default=None, examples=[3.5])
+    val_int: int | None = Field(default=None, ge=-2147483648, le=2147483647, examples=[8])
     val_str: str | None = Field(
         default=None, min_length=1, max_length=1000, examples=["AM5"]
     )
@@ -46,7 +47,7 @@ class ProductParameterValueResponse(BaseModel):
     id: int
     product_id: int
     parameter_id: int
-    val_real: float | None
+    val_real: NumericValue | None
     val_int: int | None
     val_str: str | None
     val_datetime: datetime | None
@@ -61,8 +62,8 @@ class ProductWithParameterValuesResponse(ProductResponse):
 class ProductParameterFilter(BaseModel):
     parameter_id: int = Field(gt=0, examples=[1])
     operator: str = Field(default="eq", examples=["eq"])
-    val_real: float | None = Field(default=None, examples=[3.5])
-    val_int: int | None = Field(default=None, examples=[8])
+    val_real: NumericValue | None = Field(default=None, examples=[3.5])
+    val_int: int | None = Field(default=None, ge=-2147483648, le=2147483647, examples=[8])
     val_str: str | None = Field(
         default=None, min_length=1, max_length=1000, examples=["Ryzen"]
     )

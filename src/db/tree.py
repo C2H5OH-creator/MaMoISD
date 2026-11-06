@@ -2,7 +2,7 @@ from sqlalchemy import func, select
 
 from src.db.root import get_root_category_id
 from src.db.engine import get_session_factory
-from src.db.helpers import _decimal_to_float, _row_to_category_dict
+from src.db.helpers import _row_to_category_dict
 from src.db.schema import (
     categories_table,
     product_specifications_table,
@@ -104,7 +104,8 @@ async def get_tree() -> dict[str, object]:
                 "name": str(row["name"]),
                 "type": "product",
                 "category_id": category_id,
-                "price": _decimal_to_float(row["price"]),
+                "price": str(row["price"]),
+                "status": str(row["status"]),
                 "quantity": int(row["quantity"]),
                 "description": row["description"],
                 "specifications": specs_by_product.get(int(row["id"]), []),

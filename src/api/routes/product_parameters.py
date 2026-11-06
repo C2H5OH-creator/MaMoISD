@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends
 
 from src.api.auth import require_admin
@@ -49,7 +47,7 @@ async def set_product_parameter_value_endpoint(
         value = await set_product_parameter_value(
             product_id=product_id,
             parameter_id=parameter_id,
-            val_real=Decimal(str(payload.val_real)) if payload.val_real is not None else None,
+            val_real=payload.val_real,
             val_int=payload.val_int,
             val_str=payload.val_str,
             val_datetime=payload.val_datetime,

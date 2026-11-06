@@ -77,7 +77,7 @@ def test_category_names_are_unique_only_within_parent(api) -> None:
 
     duplicate_response = api.client.post(
         "/database/categories",
-        json={"name": category["name"], "parent_id": first_parent["id"]},
+        json={"name": category["name"], "code": "DUPLICATE", "parent_id": first_parent["id"]},
         headers=api.headers,
     )
     assert duplicate_response.status_code == 400, duplicate_response.text
@@ -140,6 +140,9 @@ def test_root_category_cannot_be_renamed_moved_or_deleted(
         "id": root_id,
         "name": "Комплектующие ПК и серверов",
         "parent_id": None,
+        "code": "ROOT",
+        "sort_order": 0,
+        "quantity_unit_id": None,
     }
 
 
@@ -202,3 +205,58 @@ def test_missing_category_returns_404(
 
     assert response.status_code == 404, response.text
     assert "не найден" in response.json()["detail"].lower()
+
+
+def test_category_metadata_ordering_and_partial_updates(api, root_category):
+    unit = api.create_unit("Штука", "шт")
+    later = api.create_category("Альфа", code="CPU", sort_order=20, quantity_unit_id=unit["id"])
+    earlier = api.create_category("Ядра", code="CORES", sort_order=10)
+    response = api.client.get("/database/categories")
+    siblings = [item for item in response.json() if item["parent_id"] == root_category["id"]]
+    assert [item["id"] for item in siblings] == [earlier["id"], later["id"]]
+    tree = api.client.get("/database/tree").json()
+    assert [item["id"] for item in tree["children"]] == [earlier["id"], later["id"]]
+    assert tree["children"][1]["quantity_unit_id"] == unit["id"]
+
+    renamed = api.client.patch(f"/database/categories/{later['id']}", json={"name": "Процессоры"}, headers=api.headers)
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["code"] == "CPU"
+    assert renamed.json()["quantity_unit_id"] == unit["id"]
+    reordered = api.client.patch(f"/database/categories/{later['id']}", json={"sort_order": 0}, headers=api.headers)
+    assert reordered.status_code == 200, reordered.text
+    assert api.client.get("/database/tree").json()["children"][0]["id"] == later["id"]
+
+    used = api.client.delete(f"/database/measurement-units/{unit['id']}", headers=api.headers)
+    assert used.status_code == 400, used.text
+    cleared = api.client.patch(f"/database/categories/{later['id']}", json={"quantity_unit_id": None}, headers=api.headers)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["quantity_unit_id"] is None
+    assert api.client.delete(f"/database/measurement-units/{unit['id']}", headers=api.headers).status_code == 200
+
+
+def test_category_codes_are_global_case_insensitive_and_root_is_protected(api, root_category):
+    parent = api.create_category("Процессоры", code="CPU")
+    child = api.create_category("Серверные", parent["id"], code="SERVER")
+    duplicate = api.client.post("/database/categories", json={"name": "Другая", "parent_id": parent["id"], "code": " cpu "}, headers=api.headers)
+    assert duplicate.status_code == 400, duplicate.text
+    duplicate_update = api.client.patch(f"/database/categories/{child['id']}", json={"code": "cpu"}, headers=api.headers)
+    assert duplicate_update.status_code == 400, duplicate_update.text
+    assert api.client.get(f"/database/categories/{child['id']}").json()["code"] == "SERVER"
+    root_update = api.client.patch(f"/database/categories/{root_category['id']}", json={"code": "OTHER"}, headers=api.headers)
+    assert root_update.status_code == 400, root_update.text
+    unit = api.create_unit("Штука", "шт")
+    root_unit = api.client.patch(f"/database/categories/{root_category['id']}", json={"quantity_unit_id": unit["id"]}, headers=api.headers)
+    assert root_unit.status_code == 200, root_unit.text
+
+
+@pytest.mark.parametrize("changes", [{"code": " "}, {"code": None}, {"name": None}, {"sort_order": -1}, {"sort_order": None}, {}])
+def test_category_metadata_rejects_invalid_patch(api, changes):
+    category = api.create_category("Процессоры")
+    response = api.client.patch(f"/database/categories/{category['id']}", json=changes, headers=api.headers)
+    assert response.status_code == 422, response.text
+    assert api.client.get(f"/database/categories/{category['id']}").json() == category
+
+
+def test_category_quantity_unit_must_exist(api):
+    response = api.client.post("/database/categories", json={"code": "CPU", "name": "Процессоры", "quantity_unit_id": 999999}, headers=api.headers)
+    assert response.status_code == 404, response.text

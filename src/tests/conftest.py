@@ -2,6 +2,7 @@ import asyncio
 import os
 from collections.abc import Iterator
 from typing import Any
+from uuid import uuid4
 
 import asyncpg
 import pytest
@@ -66,7 +67,7 @@ async def _truncate_database() -> None:
             """
         )
         await connection.execute(
-            "INSERT INTO categories (name, parent_id) VALUES ($1, NULL)",
+            "INSERT INTO categories (name, parent_id, code) VALUES ($1, NULL, 'ROOT')",
             "Комплектующие ПК и серверов",
         )
     finally:
@@ -146,8 +147,12 @@ class ApiActions:
         self,
         name: str,
         parent_id: int | None = None,
+        *, code: str | None = None, sort_order: int = 0, quantity_unit_id: int | None = None,
     ) -> dict[str, Any]:
-        payload: dict[str, Any] = {"name": name}
+        payload: dict[str, Any] = {
+            "name": name, "code": code or f"CAT-{uuid4().hex[:12]}",
+            "sort_order": sort_order, "quantity_unit_id": quantity_unit_id,
+        }
         if parent_id is not None:
             payload["parent_id"] = parent_id
         response = self.client.post(

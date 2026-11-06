@@ -161,6 +161,9 @@ function getProductPayload(product, overrides = {}) {
 export function resetCategoryForm() {
   state.editingCategoryId = null;
   els.categoryForm.reset();
+  els.categoryForm.elements.name.readOnly = false;
+  els.categoryForm.elements.code.readOnly = false;
+  els.parentCategorySelect.disabled = false;
   els.categoryFormTitle.textContent = "Новая категория";
   els.categorySubmitButton.textContent = "Создать категорию";
   els.categoryCancelButton.hidden = true;
@@ -185,6 +188,12 @@ function editCategory(categoryId) {
 
   state.editingCategoryId = category.id;
   els.categoryForm.elements.name.value = category.name;
+  els.categoryForm.elements.code.value = category.code;
+  els.categoryForm.elements.sort_order.value = category.sort_order;
+  els.categoryQuantityUnitSelect.value = category.quantity_unit_id ?? "";
+  els.categoryForm.elements.name.readOnly = category.parent_id === null;
+  els.categoryForm.elements.code.readOnly = category.parent_id === null;
+  els.parentCategorySelect.disabled = category.parent_id === null;
   els.parentCategorySelect.value = category.parent_id ? String(category.parent_id) : "";
   els.categoryFormTitle.textContent = `Редактирование категории #${category.id}`;
   els.categorySubmitButton.textContent = "Сохранить категорию";
@@ -223,6 +232,9 @@ export async function handleCategorySubmit(event) {
   const currentCategory = state.categories.find((item) => item.id === state.editingCategoryId);
   const payload = {
     name: String(formData.get("name")).trim(),
+    code: String(formData.get("code")).trim(),
+    sort_order: Number(formData.get("sort_order")),
+    quantity_unit_id: formData.get("quantity_unit_id") ? Number(formData.get("quantity_unit_id")) : null,
     parent_id: parentId ? Number(parentId) : null,
   };
 
@@ -231,15 +243,17 @@ export async function handleCategorySubmit(event) {
       if (payload.parent_id === currentCategory.id) {
         throw new Error("Категория не может быть родителем самой себе");
       }
-      if (payload.parent_id === null && currentCategory.parent_id !== null) {
-        throw new Error("API пока не поддерживает перемещение категории в корень");
-      }
+      const root = state.categories.find((item) => item.parent_id === null);
+      const targetParentId = payload.parent_id ?? root?.id;
       await requestJson(`/database/categories/${currentCategory.id}`, "PATCH", {
         name: payload.name,
+        code: payload.code,
+        sort_order: payload.sort_order,
+        quantity_unit_id: payload.quantity_unit_id,
       });
-      if (payload.parent_id && payload.parent_id !== currentCategory.parent_id) {
+      if (currentCategory.parent_id !== null && targetParentId !== currentCategory.parent_id) {
         await requestJson(`/database/categories/${currentCategory.id}/move`, "PATCH", {
-          new_parent_id: payload.parent_id,
+          new_parent_id: targetParentId,
         });
       }
       resetCategoryForm();
@@ -407,10 +421,37 @@ export async function handleParameterSubmit(event) {
     els.parameterForm.reset();
     els.parameterCategorySelect.value = selectedCategoryId;
     toggleParameterEnumMode();
-    setAdminMessage("Параметр создан и назначен категории. Потомки получили его как унаследованный.");
+    setAdminMessage("Параметр создан и назначен выбранной категории.");
     await renderCategoryParametersList();
   } catch (error) {
     setAdminMessage(`Ошибка назначения параметра: ${error.message}`, true);
+  }
+}
+
+export async function handleParameterCopy(event) {
+  if (!isAdmin()) {
+    setAdminMessage("Для копирования параметров нужны права администратора.", true);
+    return;
+  }
+  const categoryId = Number(els.parameterCategorySelect.value);
+  if (!categoryId) {
+    setAdminMessage("Выберите категорию для копирования параметров.", true);
+    return;
+  }
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await requestJson(
+      `/database/categories/${categoryId}/parameters/copy-${button.dataset.direction}`, "POST",
+    );
+    setAdminMessage(button.dataset.direction === "to-descendants"
+      ? `Потомкам добавлено назначений: ${result.copied_count}.`
+      : "Отсутствующие параметры скопированы от родителя.");
+    await renderCategoryParametersList();
+  } catch (error) {
+    setAdminMessage(`Ошибка копирования параметров: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
   }
 }
 

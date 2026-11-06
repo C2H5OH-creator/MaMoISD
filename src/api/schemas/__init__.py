@@ -8,6 +8,7 @@ from src.api.schemas.category_parameters import (
     CategoryParameterCreateRequest,
     CategoryParameterResponse,
     CategoryParameterUpdateRequest,
+    ParameterCopyResponse,
 )
 from src.api.schemas.common import DatabaseInfoResponse, MessageResponse
 from src.api.schemas.enumerations import (
@@ -55,6 +56,7 @@ __all__ = [
     "CategoryParameterCreateRequest",
     "CategoryParameterResponse",
     "CategoryParameterUpdateRequest",
+    "ParameterCopyResponse",
     "CategoryResponse",
     "CategoryUpdateRequest",
     "DatabaseInfoResponse",

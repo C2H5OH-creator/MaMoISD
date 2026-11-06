@@ -10,6 +10,7 @@ from src.db.categories import (
 from src.db.category_parameters import (
     assign_parameter_to_category,
     copy_category_parameters,
+    copy_parameters_to_descendants,
     list_category_parameters,
     remove_parameter_from_category,
     update_category_parameter,
@@ -90,6 +91,7 @@ __all__ = [
     "category_parameters_table",
     "close_engine",
     "copy_category_parameters",
+    "copy_parameters_to_descendants",
     "create_category",
     "create_enumeration",
     "create_enumeration_value",

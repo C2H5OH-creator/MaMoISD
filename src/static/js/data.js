@@ -41,13 +41,15 @@ async function loadEnumerationData() {
 }
 
 export async function loadData() {
-  const [categories, products, enumData] = await Promise.all([
+  const [categories, products, enumData, measurementUnits] = await Promise.all([
     fetchJson("/database/categories"),
     fetchJson("/database/products"),
     loadEnumerationData(),
+    fetchJson("/database/measurement-units"),
   ]);
 
   state.categories = categories;
+  state.measurementUnits = measurementUnits;
   state.products = products;
   state.enumerations = enumData.enumerations;
   state.enumerationDetails = enumData.details;

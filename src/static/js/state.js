@@ -1,5 +1,6 @@
 export const state = {
   categories: [],
+  measurementUnits: [],
   products: [],
   enumerations: [],
   enumerationDetails: [],
@@ -57,6 +58,9 @@ export const els = {
   filterSummary: document.querySelector("#filterSummary"),
   toast: document.querySelector("#toast"),
   parentCategorySelect: document.querySelector("#parentCategorySelect"),
+  categoryQuantityUnitSelect: document.querySelector("#categoryQuantityUnitSelect"),
+  copyFromParentButton: document.querySelector("#copyFromParentButton"),
+  copyToDescendantsButton: document.querySelector("#copyToDescendantsButton"),
   productCategorySelect: document.querySelector("#productCategorySelect"),
   categoryForm: document.querySelector("#categoryForm"),
   productForm: document.querySelector("#productForm"),

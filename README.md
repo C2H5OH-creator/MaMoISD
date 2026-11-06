@@ -52,7 +52,7 @@ erDiagram
     categories ||--o{ categories : "parent_id (подкатегории)"
     categories ||--o{ products : "category_id"
     categories ||--o{ category_parameters : "category_id"
-    categories |o--o{ category_parameters : "source_category_id (наследование)"
+    measurement_units |o--o{ categories : "quantity_unit_id"
     parameters ||--o{ category_parameters : "parameter_id"
     products ||--o{ product_parameter_values : "product_id"
     parameters ||--o{ product_parameter_values : "parameter_id"
@@ -70,6 +70,9 @@ erDiagram
         int id PK
         string name
         int parent_id FK
+        string code "уникальное обозначение"
+        int sort_order
+        int quantity_unit_id FK
     }
     products {
         int id PK
@@ -112,9 +115,7 @@ erDiagram
         int category_id FK
         int parameter_id FK
         int priority
-        int is_required "0/1"
-        int is_inherited "0/1"
-        int source_category_id FK
+        boolean is_required
         numeric min_value
         numeric max_value
     }
@@ -153,7 +154,8 @@ erDiagram
 - `enumeration_values.child_enum_id` — позволяет вкладывать одни перечисления в другие;
 - `parameters` ссылается либо на `measurement_units` (числовые типы), либо на `enumerations` (тип enum);
 - `product_parameter_values` хранит значение ровно в одной из пяти колонок `val_*` / `enum_value_id`;
-- `category_parameters.source_category_id` — ссылка на категорию, от которой параметр унаследован.
+- `categories.quantity_unit_id` — базовая единица количества изделий категории; `NULL` означает, что она не задана;
+- `category_parameters` хранит самостоятельные назначения; копирование не создаёт действующую связь наследования.
 
 ## Запуск
 
@@ -219,7 +221,7 @@ docker compose -f docker-compose.test.yml down
 - `GET /database/categories` — получить список категорий
 - `GET /database/categories/{category_id}` — получить категорию
 - `POST /database/categories` — создать категорию
-- `PATCH /database/categories/{category_id}` — переименовать категорию
+- `PATCH /database/categories/{category_id}` — изменить метаданные категории
 - `PATCH /database/categories/{category_id}/move` — переместить категорию
 - `DELETE /database/categories/{category_id}` — удалить категорию
 
@@ -227,12 +229,17 @@ docker compose -f docker-compose.test.yml down
 
 ```json
 {
+  "code": "CPU",
   "name": "Процессоры для ПК",
-  "parent_id": 2
+  "parent_id": 2,
+  "sort_order": 10,
+  "quantity_unit_id": null
 }
 ```
 
 Если `parent_id` не передан, категория создается под корнем.
+
+`code` обязателен и уникален во всём классификаторе без учёта регистра. `sort_order` задаёт порядок среди потомков; при совпадении используются название и ID. PATCH частичный: пропущенные поля сохраняются, `quantity_unit_id: null` очищает единицу. Обозначение сохраняется при переименовании и перемещении; имя и обозначение корня менять нельзя. Подробности и перенос существующих данных: [docs/classifier.md](docs/classifier.md).
 
 ### Товары
 
@@ -322,6 +329,9 @@ docker compose -f docker-compose.test.yml down
 - `PATCH /database/category-parameters/{category_parameter_id}` — изменить настройки параметра категории
 - `DELETE /database/category-parameters/{category_parameter_id}` — удалить параметр из категории
 - `POST /database/categories/{category_id}/parameters/copy-from-parent` — скопировать параметры родителя
+- `POST /database/categories/{category_id}/parameters/copy-to-descendants` — добавить отсутствующие назначения всем потомкам, ответ `{"copied_count": N}`
+
+Создание подкласса копирует текущие назначения непосредственного родителя. Позднейшее назначение параметра действует только на выбранную категорию. Обе операции копирования сохраняют существующие настройки, а изменения и удаления назначений независимы. `is_inherited` и `source_category_id` удалены; `is_required` хранится как Boolean. В админском интерфейсе доступны обе команды копирования.
 
 Пример назначения числового параметра категории:
 

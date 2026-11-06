@@ -15,51 +15,43 @@ def _put_value(api, product_id: int, parameter_id: int, payload: dict[str, Any])
     )
 
 
-def test_parameter_inherits_to_existing_and_new_descendants(api) -> None:
+def test_parameter_assignment_is_local_and_copying_is_explicit(api) -> None:
     parent = api.create_category("Процессоры")
-    existing_child = api.create_category("AMD", parent["id"])
-    existing_grandchild = api.create_category("Ryzen", existing_child["id"])
+    child = api.create_category("AMD", parent["id"])
+    grandchild = api.create_category("Ryzen", child["id"])
+    unrelated = api.create_category("Память")
     parameter = api.create_parameter("cores", parameter_type="integer")
-
     assigned = api.assign_parameter(
-        parent["id"],
-        parameter["id"],
-        priority=10,
-        is_required=True,
-        min_value=1,
-        max_value=128,
+        parent["id"], parameter["id"], priority=10, is_required=True, min_value=1, max_value=128,
     )
-
-    assert assigned["category_id"] == parent["id"]
-    assert assigned["is_inherited"] is False
-    assert assigned["source_category_id"] is None
-    assert assigned["is_required"] is True
-    assert assigned["priority"] == 10
-    assert assigned["min_value"] == 1.0
-    assert assigned["max_value"] == 128.0
-
-    for category_id in [existing_child["id"], existing_grandchild["id"]]:
-        response = api.client.get(f"/database/categories/{category_id}/parameters")
+    assert "is_inherited" not in assigned and "source_category_id" not in assigned
+    for category in [child, grandchild, unrelated]:
+        response = api.client.get(f"/database/categories/{category['id']}/parameters")
         assert response.status_code == 200, response.text
-        inherited = response.json()
-        assert len(inherited) == 1
-        assert inherited[0]["parameter_id"] == parameter["id"]
-        assert inherited[0]["is_inherited"] is True
-        assert inherited[0]["source_category_id"] == parent["id"]
-        assert inherited[0]["is_required"] is True
-        assert inherited[0]["min_value"] == 1.0
-        assert inherited[0]["max_value"] == 128.0
+        assert response.json() == []
 
-    new_child = api.create_category("Intel", parent["id"])
-    new_child_response = api.client.get(
-        f"/database/categories/{new_child['id']}/parameters"
+    copied = api.client.post(
+        f"/database/categories/{parent['id']}/parameters/copy-to-descendants", headers=api.headers,
     )
-    assert new_child_response.status_code == 200, new_child_response.text
-    new_child_parameters = new_child_response.json()
-    assert len(new_child_parameters) == 1
-    assert new_child_parameters[0]["parameter_id"] == parameter["id"]
-    assert new_child_parameters[0]["is_inherited"] is True
-    assert new_child_parameters[0]["source_category_id"] == parent["id"]
+    assert copied.status_code == 200, copied.text
+    assert copied.json() == {"copied_count": 2}
+    for category in [child, grandchild]:
+        response = api.client.get(f"/database/categories/{category['id']}/parameters")
+        assignment = response.json()[0]
+        assert assignment["parameter_id"] == parameter["id"]
+        assert assignment["priority"] == 10 and assignment["is_required"] is True
+        assert assignment["min_value"] == 1 and assignment["max_value"] == 128
+        assert "is_inherited" not in assignment and "source_category_id" not in assignment
+    assert api.client.get(f"/database/categories/{unrelated['id']}/parameters").json() == []
+    repeated = api.client.post(
+        f"/database/categories/{parent['id']}/parameters/copy-to-descendants", headers=api.headers,
+    )
+    assert repeated.json() == {"copied_count": 0}
+    new_child = api.create_category("Intel", parent["id"])
+    response = api.client.get(f"/database/categories/{new_child['id']}/parameters")
+    assert response.status_code == 200, response.text
+    assert response.json()[0]["parameter_id"] == parameter["id"]
+    assert response.json()[0]["is_required"] is True
 
 
 def test_copied_parameter_settings_are_independent(api) -> None:
@@ -141,6 +133,50 @@ def test_copy_from_parent_adds_missing_parameters_without_overwriting(api) -> No
         )
         assert repeated.status_code == 200, repeated.text
         assert repeated.json() == child_snapshot.json()
+
+
+def test_bulk_copy_keeps_overrides_and_category_move_keeps_values(api):
+    parent = api.create_category("Процессоры")
+    child = api.create_category("Серверные", parent["id"])
+    grandchild = api.create_category("Сокеты", child["id"])
+    parameter = api.create_parameter("cores", parameter_type="integer")
+    parent_assignment = api.assign_parameter(parent["id"], parameter["id"], min_value=1, max_value=128)
+    own = api.assign_parameter(child["id"], parameter["id"], min_value=8, max_value=256, priority=30)
+    copied = api.client.post(f"/database/categories/{parent['id']}/parameters/copy-to-descendants", headers=api.headers)
+    assert copied.status_code == 200, copied.text
+    assert copied.json() == {"copied_count": 1}
+    child_parameters = api.client.get(f"/database/categories/{child['id']}/parameters").json()
+    assert child_parameters[0]["id"] == own["id"]
+    assert child_parameters[0]["min_value"] == 8
+    assert child_parameters[0]["max_value"] == 256
+    assert api.client.get(f"/database/categories/{grandchild['id']}/parameters").json()[0]["min_value"] == 1
+
+    product = api.create_product(child["id"], "Серверный процессор")
+    api.set_parameter_value(product["id"], parameter["id"], {"val_int": 64})
+    before_values = api.client.get(f"/database/products/{product['id']}/parameters").json()
+    target = api.create_category("Другая ветвь")
+    other = api.create_parameter("socket")
+    api.assign_parameter(target["id"], other["id"])
+    moved = api.client.patch(f"/database/categories/{child['id']}/move", json={"new_parent_id": target["id"]}, headers=api.headers)
+    assert moved.status_code == 200, moved.text
+    assert api.client.get(f"/database/categories/{child['id']}/parameters").json() == child_parameters
+    assert api.client.get(f"/database/products/{product['id']}/parameters").json() == before_values
+    # Значения в дочерней категории не блокируют удаление независимого назначения родителя.
+    deleted = api.client.delete(f"/database/category-parameters/{parent_assignment['id']}", headers=api.headers)
+    assert deleted.status_code == 200, deleted.text
+    assert api.client.get(f"/database/categories/{child['id']}/parameters").json() == child_parameters
+    in_use = api.client.delete(f"/database/category-parameters/{own['id']}", headers=api.headers)
+    assert in_use.status_code == 400, in_use.text
+
+
+def test_parameter_copy_requires_admin_and_checks_category(api, user_headers, root_category):
+    path = f"/database/categories/{root_category['id']}/parameters/copy-to-descendants"
+    assert api.client.post(path).status_code == 401
+    assert api.client.post(path, headers=user_headers).status_code == 403
+    assert api.client.post("/database/categories/999999/parameters/copy-to-descendants", headers=api.headers).status_code == 404
+    root_copy = api.client.post(f"/database/categories/{root_category['id']}/parameters/copy-from-parent", headers=api.headers)
+    assert root_copy.status_code == 400, root_copy.text
+    assert api.client.post(path, headers=api.headers).json() == {"copied_count": 0}
 
 
 def test_all_parameter_value_types(api) -> None:

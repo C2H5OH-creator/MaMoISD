@@ -1,6 +1,7 @@
 from decimal import Decimal
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import Select, delete, func, insert, literal, select, true, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.engine import get_session_factory
@@ -17,6 +18,7 @@ from src.db.schema import (
     category_parameters_table,
     parameters_table,
     product_parameter_values_table,
+    products_table,
 )
 
 
@@ -42,8 +44,6 @@ async def assign_parameter_to_category(
     parameter_id: int,
     priority: int,
     is_required: bool,
-    is_inherited: bool = False,
-    source_category_id: int | None = None,
     min_value: Decimal | None = None,
     max_value: Decimal | None = None,
 ) -> dict[str, object]:
@@ -61,11 +61,6 @@ async def assign_parameter_to_category(
         ):
             raise TreeError("Параметр уже назначен этой категории")
 
-        if source_category_id is not None:
-            source_category = await _get_category_row(session, source_category_id)
-            if source_category is None:
-                raise TreeError(f"Категория-источник с id={source_category_id} не найдена")
-
         _validate_numeric_bounds(
             parameter_type=str(parameter["parameter_type"]),
             min_value=min_value,
@@ -78,34 +73,12 @@ async def assign_parameter_to_category(
                 category_id=category_id,
                 parameter_id=parameter_id,
                 priority=priority,
-                is_required=1 if is_required else 0,
-                is_inherited=1 if is_inherited else 0,
-                source_category_id=source_category_id,
+                is_required=is_required,
                 min_value=min_value,
                 max_value=max_value,
             )
             .returning(category_parameters_table)
         )
-        descendants = await _list_category_descendant_ids(session, category_id)
-        for descendant_id in descendants:
-            if await _category_parameter_exists(
-                session,
-                category_id=descendant_id,
-                parameter_id=parameter_id,
-            ):
-                continue
-            await session.execute(
-                insert(category_parameters_table).values(
-                    category_id=descendant_id,
-                    parameter_id=parameter_id,
-                    priority=priority,
-                    is_required=1 if is_required else 0,
-                    is_inherited=1,
-                    source_category_id=category_id,
-                    min_value=min_value,
-                    max_value=max_value,
-                )
-            )
         await session.commit()
         return _row_to_category_parameter_dict(result.mappings().one())
 
@@ -162,7 +135,7 @@ async def update_category_parameter(
             .where(category_parameters_table.c.id == category_parameter_id)
             .values(
                 priority=priority,
-                is_required=1 if is_required else 0,
+                is_required=is_required,
                 min_value=min_value,
                 max_value=max_value,
             )
@@ -180,7 +153,10 @@ async def remove_parameter_from_category(category_parameter_id: int) -> None:
                 f"Назначение параметра категории с id={category_parameter_id} не найдено"
             )
         used_value_id = await session.scalar(
-            select(product_parameter_values_table.c.id).where(
+            select(product_parameter_values_table.c.id)
+            .join(products_table, products_table.c.id == product_parameter_values_table.c.product_id)
+            .where(
+                products_table.c.category_id == int(category_parameter["category_id"]),
                 product_parameter_values_table.c.parameter_id == int(category_parameter["parameter_id"])
             )
         )
@@ -203,48 +179,55 @@ async def copy_category_parameters(category_id: int) -> list[dict[str, object]]:
         if parent_id is None:
             raise TreeError("У корневой категории нет родителя для копирования параметров")
 
-        parent_parameters = await session.execute(
-            select(category_parameters_table).where(
-                category_parameters_table.c.category_id == int(parent_id)
-            )
+        await _copy_parameter_assignments(
+            session, int(parent_id), select(literal(category_id).label("id"))
         )
-        for parent_parameter in parent_parameters.mappings().all():
-            parameter_id = int(parent_parameter["parameter_id"])
-            if await _category_parameter_exists(
-                session,
-                category_id=category_id,
-                parameter_id=parameter_id,
-            ):
-                continue
-            await session.execute(
-                insert(category_parameters_table).values(
-                    category_id=category_id,
-                    parameter_id=parameter_id,
-                    priority=int(parent_parameter["priority"]),
-                    is_required=int(parent_parameter["is_required"]),
-                    is_inherited=1,
-                    source_category_id=int(parent_id),
-                    min_value=parent_parameter["min_value"],
-                    max_value=parent_parameter["max_value"],
-                )
-            )
         await session.commit()
 
     return await list_category_parameters(category_id)
 
 
-async def _list_category_descendant_ids(
-    session: AsyncSession,
-    category_id: int,
-) -> list[int]:
-    descendants: list[int] = []
-    pending = [category_id]
-    while pending:
-        current_id = pending.pop(0)
-        result = await session.execute(
-            select(categories_table.c.id).where(categories_table.c.parent_id == current_id)
+async def _copy_parameter_assignments(
+    session: AsyncSession, source_category_id: int, targets: Select,
+) -> int:
+    target_categories = targets.subquery()
+    source = category_parameters_table.alias("source_parameters")
+    values = select(
+        target_categories.c.id,
+        source.c.parameter_id,
+        source.c.priority,
+        source.c.is_required,
+        source.c.min_value,
+        source.c.max_value,
+    ).select_from(target_categories.join(source, true())).where(
+        source.c.category_id == source_category_id
+    )
+    inserted = (
+        pg_insert(category_parameters_table).from_select(
+            ["category_id", "parameter_id", "priority", "is_required", "min_value", "max_value"],
+            values,
+        ).on_conflict_do_nothing(
+            index_elements=["category_id", "parameter_id"]
+        ).returning(category_parameters_table.c.id).cte("copied_assignments")
+    )
+    return int(await session.scalar(select(func.count()).select_from(inserted)))
+
+
+async def copy_parameters_to_descendants(category_id: int) -> int:
+    async with get_session_factory()() as session:
+        if await _get_category_row(session, category_id) is None:
+            raise TreeError(f"Категория с id={category_id} не найдена")
+        descendants = select(categories_table.c.id).where(
+            categories_table.c.parent_id == category_id
+        ).cte("descendants", recursive=True)
+        descendants = descendants.union(
+            select(categories_table.c.id).join(
+                descendants, categories_table.c.parent_id == descendants.c.id
+            )
         )
-        child_ids = [int(row[0]) for row in result.all()]
-        descendants.extend(child_ids)
-        pending.extend(child_ids)
-    return descendants
+        copied_count = await _copy_parameter_assignments(
+            session, category_id,
+            select(descendants.c.id).where(descendants.c.id != category_id),
+        )
+        await session.commit()
+        return copied_count

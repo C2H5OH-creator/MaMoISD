@@ -1,11 +1,15 @@
+from typing import NoReturn
+
 from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.db.root import get_root_category_id
+from src.db.category_parameters import _copy_parameter_assignments
 from src.db.engine import get_session_factory
 from src.db.errors import TreeError
-from src.db.helpers import _get_category_row, _row_to_category_dict
-from src.db.schema import categories_table, category_parameters_table, products_table
+from src.db.helpers import _get_category_row, _get_measurement_unit_row, _row_to_category_dict
+from src.db.root import get_root_category_id
+from src.db.schema import categories_table, products_table
 
 
 async def _category_exists_with_name(
@@ -27,7 +31,10 @@ async def _category_exists_with_name(
 async def list_categories() -> list[dict[str, object]]:
     async with get_session_factory()() as session:
         result = await session.execute(
-            select(categories_table).order_by(categories_table.c.parent_id, categories_table.c.name)
+            select(categories_table).order_by(
+                categories_table.c.parent_id.asc().nulls_first(), categories_table.c.sort_order,
+                categories_table.c.name, categories_table.c.id,
+            )
         )
         return [_row_to_category_dict(row) for row in result.mappings().all()]
 
@@ -40,81 +47,76 @@ async def get_category(category_id: int) -> dict[str, object]:
         return _row_to_category_dict(row)
 
 
-async def create_category(name: str, parent_id: int | None = None) -> dict[str, object]:
-    async with get_session_factory()() as session:
-        root_id = await get_root_category_id(session)
-        resolved_parent_id = parent_id if parent_id is not None else root_id
+async def _validate_quantity_unit(session: AsyncSession, unit_id: int | None) -> None:
+    if unit_id is not None and await _get_measurement_unit_row(session, unit_id) is None:
+        raise TreeError(f"Единица измерения с id={unit_id} не найдена")
 
-        parent = await _get_category_row(session, resolved_parent_id)
-        if parent is None:
-            raise TreeError(f"Нельзя создать вершину: родитель с id={resolved_parent_id} не найден")
 
-        if await _category_exists_with_name(
-            session,
-            parent_id=resolved_parent_id,
-            name=name,
-        ):
-            raise TreeError(
-                f"Нельзя создать вершину: в родительской категории id={resolved_parent_id} уже есть элемент с именем '{name}'"
+def _raise_category_integrity_error(exc: IntegrityError) -> NoReturn:
+    constraint = getattr(exc.orig.__cause__, "constraint_name", None)
+    if constraint == "uq_categories_code_lower":
+        raise TreeError("Обозначение категории уже используется") from exc
+    raise exc
+
+
+async def create_category(
+    name: str, parent_id: int | None = None, *, code: str,
+    sort_order: int = 0, quantity_unit_id: int | None = None,
+) -> dict[str, object]:
+    try:
+        async with get_session_factory()() as session:
+            root_id = await get_root_category_id(session)
+            resolved_parent_id = parent_id if parent_id is not None else root_id
+            if await _get_category_row(session, resolved_parent_id) is None:
+                raise TreeError(f"Родительская категория с id={resolved_parent_id} не найдена")
+            if await _category_exists_with_name(session, parent_id=resolved_parent_id, name=name):
+                raise TreeError("В родительской категории уже есть элемент с таким именем")
+            await _validate_quantity_unit(session, quantity_unit_id)
+            result = await session.execute(
+                insert(categories_table).values(
+                    name=name.strip(), parent_id=resolved_parent_id, code=code.strip(),
+                    sort_order=sort_order, quantity_unit_id=quantity_unit_id,
+                ).returning(categories_table)
             )
-
-        result = await session.execute(
-            insert(categories_table)
-            .values(name=name.strip(), parent_id=resolved_parent_id)
-            .returning(categories_table)
-        )
-        row = result.mappings().one()
-        category_id = int(row["id"])
-
-        parent_parameters = await session.execute(
-            select(category_parameters_table).where(
-                category_parameters_table.c.category_id == resolved_parent_id
+            row = result.mappings().one()
+            await _copy_parameter_assignments(
+                session, resolved_parent_id, select(categories_table.c.id).where(
+                    categories_table.c.id == int(row["id"])
+                ),
             )
-        )
-        for parent_parameter in parent_parameters.mappings().all():
-            await session.execute(
-                insert(category_parameters_table).values(
-                    category_id=category_id,
-                    parameter_id=int(parent_parameter["parameter_id"]),
-                    priority=int(parent_parameter["priority"]),
-                    is_required=int(parent_parameter["is_required"]),
-                    is_inherited=1,
-                    source_category_id=resolved_parent_id,
-                    min_value=parent_parameter["min_value"],
-                    max_value=parent_parameter["max_value"],
-                )
+            await session.commit()
+            return _row_to_category_dict(row)
+    except IntegrityError as exc:
+        _raise_category_integrity_error(exc)
+
+
+async def update_category(category_id: int, *, changes: dict[str, object]) -> dict[str, object]:
+    try:
+        async with get_session_factory()() as session:
+            category = await _get_category_row(session, category_id)
+            if category is None:
+                raise TreeError(f"Категория с id={category_id} не найдена")
+            if not changes or set(changes) - {"name", "code", "sort_order", "quantity_unit_id"}:
+                raise TreeError("Недопустимый набор изменений категории")
+            if category["parent_id"] is None:
+                if "name" in changes and changes["name"] != category["name"]:
+                    raise TreeError("Нельзя переименовать корневую вершину")
+                if "code" in changes and changes["code"] != category["code"]:
+                    raise TreeError("Нельзя изменить обозначение корневой вершины")
+            if "name" in changes and await _category_exists_with_name(
+                session, parent_id=category["parent_id"], name=str(changes["name"]), exclude_id=category_id,
+            ):
+                raise TreeError("В родительской категории уже есть элемент с таким именем")
+            if "quantity_unit_id" in changes:
+                await _validate_quantity_unit(session, changes["quantity_unit_id"])
+            result = await session.execute(
+                update(categories_table).where(categories_table.c.id == category_id)
+                .values(**changes).returning(categories_table)
             )
-        await session.commit()
-        return _row_to_category_dict(row)
-
-
-async def update_category(category_id: int, *, name: str) -> dict[str, object]:
-    async with get_session_factory()() as session:
-        category = await _get_category_row(session, category_id)
-        if category is None:
-            raise TreeError(f"Нельзя изменить вершину: категория с id={category_id} не найдена")
-        if category["parent_id"] is None:
-            raise TreeError("Нельзя переименовать корневую вершину")
-
-        if await _category_exists_with_name(
-            session,
-            parent_id=category["parent_id"],
-            name=name,
-            exclude_id=category_id,
-        ):
-            raise TreeError(
-                f"Нельзя изменить вершину: в этой родительской категории уже есть элемент с именем '{name}'"
-            )
-
-        result = await session.execute(
-            update(categories_table)
-            .where(categories_table.c.id == category_id)
-            .values(name=name.strip())
-            .returning(categories_table)
-        )
-        await session.commit()
-        row = result.mappings().one()
-        return _row_to_category_dict(row)
+            await session.commit()
+            return _row_to_category_dict(result.mappings().one())
+    except IntegrityError as exc:
+        _raise_category_integrity_error(exc)
 
 
 async def _is_descendant(

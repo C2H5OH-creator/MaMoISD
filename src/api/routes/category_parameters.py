@@ -9,11 +9,13 @@ from src.api.schemas import (
     CategoryParameterResponse,
     CategoryParameterUpdateRequest,
     MessageResponse,
+    ParameterCopyResponse,
 )
 from src.db import (
     TreeError,
     assign_parameter_to_category,
     copy_category_parameters,
+    copy_parameters_to_descendants,
     list_category_parameters,
     remove_parameter_from_category,
     update_category_parameter,
@@ -115,3 +117,17 @@ async def copy_category_parameters_endpoint(
     except TreeError as exc:
         _raise_tree_error(exc)
     return [CategoryParameterResponse(**parameter) for parameter in parameters]
+
+
+@category_parameters_router.post(
+    "/categories/{category_id}/parameters/copy-to-descendants",
+    response_model=ParameterCopyResponse,
+    dependencies=[Depends(require_admin)],
+    summary="Добавить отсутствующие параметры всем потомкам категории",
+)
+async def copy_parameters_to_descendants_endpoint(category_id: int) -> ParameterCopyResponse:
+    try:
+        copied_count = await copy_parameters_to_descendants(category_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+    return ParameterCopyResponse(copied_count=copied_count)

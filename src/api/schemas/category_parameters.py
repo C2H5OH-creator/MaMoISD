@@ -38,8 +38,10 @@ class CategoryParameterResponse(BaseModel):
     parameter_id: int
     priority: int
     is_required: bool
-    is_inherited: bool
-    source_category_id: int | None
     min_value: float | None
     max_value: float | None
     parameter: ParameterResponse | None = None
+
+
+class ParameterCopyResponse(BaseModel):
+    copied_count: int = Field(ge=0)

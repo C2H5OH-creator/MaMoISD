@@ -184,6 +184,10 @@
             <form id="categoryForm" class="admin-form">
               <h3 id="categoryFormTitle">Новая категория</h3>
               <label>
+                <span>Обозначение</span>
+                <input name="code" type="text" minlength="1" maxlength="64" required placeholder="CPU" />
+              </label>
+              <label>
                 <span>Название</span>
                 <input name="name" type="text" minlength="1" maxlength="255" required placeholder="Видеокарты" />
               </label>
@@ -191,6 +195,16 @@
                 <span>Родитель</span>
                 <select id="parentCategorySelect" name="parent_id">
                   <option value="">Корневой раздел</option>
+                </select>
+              </label>
+              <label>
+                <span>Порядок среди потомков</span>
+                <input name="sort_order" type="number" min="0" step="1" value="0" required />
+              </label>
+              <label>
+                <span>Базовая единица количества</span>
+                <select id="categoryQuantityUnitSelect" name="quantity_unit_id">
+                  <option value="">Не задана</option>
                 </select>
               </label>
               <div class="form-actions">
@@ -345,6 +359,11 @@
                 </label>
               </div>
               <button class="button primary" type="submit">Создать и назначить</button>
+              <p>Назначение действует на выбранную категорию. Копирование добавляет отсутствующие параметры, сохраняя настройки существующих.</p>
+              <div class="form-actions">
+                <button id="copyFromParentButton" class="button ghost" type="button" data-direction="from-parent">Копировать от родителя</button>
+                <button id="copyToDescendantsButton" class="button ghost" type="button" data-direction="to-descendants">Копировать всем потомкам</button>
+              </div>
               <div id="categoryParametersList" class="compact-list"></div>
             </form>
           </div>

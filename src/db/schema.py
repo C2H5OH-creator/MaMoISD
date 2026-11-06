@@ -1,9 +1,11 @@
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
     Integer,
+    Index,
     MetaData,
     Numeric,
     String,
@@ -20,8 +22,14 @@ categories_table = Table(
     Column("id", Integer, primary_key=True),
     Column("name", String(255), nullable=False),
     Column("parent_id", Integer, ForeignKey("categories.id", ondelete="RESTRICT")),
+    Column("code", String(64), nullable=False),
+    Column("sort_order", Integer, nullable=False, server_default="0"),
+    Column("quantity_unit_id", Integer, ForeignKey("measurement_units.id", ondelete="RESTRICT", name="fk_categories_quantity_unit_id")),
+    CheckConstraint("btrim(code) <> ''", name="ck_categories_code_not_blank"),
+    CheckConstraint("sort_order >= 0", name="ck_categories_sort_order_non_negative"),
     UniqueConstraint("parent_id", "name", name="uq_categories_parent_name"),
 )
+Index("uq_categories_code_lower", func.lower(categories_table.c.code), unique=True)
 
 products_table = Table(
     "products",
@@ -163,14 +171,10 @@ category_parameters_table = Table(
         nullable=False,
     ),
     Column("priority", Integer, nullable=False, server_default="0"),
-    Column("is_required", Integer, nullable=False, server_default="0"),
-    Column("is_inherited", Integer, nullable=False, server_default="0"),
-    Column("source_category_id", Integer, ForeignKey("categories.id", ondelete="SET NULL")),
+    Column("is_required", Boolean, nullable=False, server_default="false"),
     Column("min_value", Numeric(18, 6)),
     Column("max_value", Numeric(18, 6)),
     CheckConstraint("priority >= 0", name="ck_category_parameters_priority_non_negative"),
-    CheckConstraint("is_required IN (0, 1)", name="ck_category_parameters_is_required_bool"),
-    CheckConstraint("is_inherited IN (0, 1)", name="ck_category_parameters_is_inherited_bool"),
     CheckConstraint(
         "min_value IS NULL OR max_value IS NULL OR min_value <= max_value",
         name="ck_category_parameters_min_le_max",

@@ -87,7 +87,7 @@ def test_write_requires_admin_and_failed_writes_have_no_side_effects(
     user_headers: dict[str, str],
     root_category: dict[str, Any],
 ) -> None:
-    payload = {"name": "Серверные комплектующие"}
+    payload = {"name": "Серверные комплектующие", "code": "SERVER"}
 
     anonymous_response = app_client.post("/database/categories", json=payload)
     user_response = app_client.post(

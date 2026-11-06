@@ -5,6 +5,7 @@ import {
   handleEnumerationSubmit,
   handleEnumValueSubmit,
   handleParameterSubmit,
+  handleParameterCopy,
   handleProductSubmit,
   resetCategoryForm,
   resetProductForm,
@@ -46,6 +47,8 @@ els.productForm.addEventListener("submit", handleProductSubmit);
 els.enumerationForm.addEventListener("submit", handleEnumerationSubmit);
 els.enumValueForm.addEventListener("submit", handleEnumValueSubmit);
 els.parameterForm.addEventListener("submit", handleParameterSubmit);
+els.copyFromParentButton.addEventListener("click", handleParameterCopy);
+els.copyToDescendantsButton.addEventListener("click", handleParameterCopy);
 els.categoryCancelButton.addEventListener("click", resetCategoryForm);
 els.productCancelButton.addEventListener("click", resetProductForm);
 els.addSpecButton.addEventListener("click", () => addSpecRow());

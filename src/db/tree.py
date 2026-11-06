@@ -2,7 +2,7 @@ from sqlalchemy import func, select
 
 from src.db.root import get_root_category_id
 from src.db.engine import get_session_factory
-from src.db.helpers import _decimal_to_float
+from src.db.helpers import _decimal_to_float, _row_to_category_dict
 from src.db.schema import (
     categories_table,
     product_specifications_table,
@@ -30,7 +30,10 @@ async def get_tree() -> dict[str, object]:
         root_id = await get_root_category_id(session)
 
         categories_result = await session.execute(
-            select(categories_table).order_by(categories_table.c.id)
+            select(categories_table).order_by(
+                categories_table.c.parent_id.asc().nulls_first(), categories_table.c.sort_order,
+                categories_table.c.name, categories_table.c.id,
+            )
         )
         products_result = await session.execute(
             select(products_table).order_by(products_table.c.id)
@@ -60,10 +63,8 @@ async def get_tree() -> dict[str, object]:
     categories_by_id: dict[int, dict[str, object]] = {}
     for row in categories:
         categories_by_id[int(row["id"])] = {
-            "id": int(row["id"]),
-            "name": str(row["name"]),
+            **_row_to_category_dict(row),
             "type": "category",
-            "parent_id": int(row["parent_id"]) if row["parent_id"] is not None else None,
             "children": [],
             "products": [],
         }

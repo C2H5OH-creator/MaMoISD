@@ -128,9 +128,9 @@ def test_search_multiple_filters_use_and(api) -> None:
 
 def test_search_by_inherited_parameter(api) -> None:
     parent = api.create_category("Процессоры")
-    child = api.create_category("AMD", parent["id"])
     parameter = api.create_parameter("cores", parameter_type="integer")
     api.assign_parameter(parent["id"], parameter["id"])
+    child = api.create_category("AMD", parent["id"])
     product = api.create_product(child["id"], "Ryzen")
     api.set_parameter_value(product["id"], parameter["id"], {"val_int": 8})
 

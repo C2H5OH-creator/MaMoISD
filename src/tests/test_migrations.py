@@ -121,9 +121,9 @@ def _api_process(database, assertions):
 def test_clean_upgrade_repeat_and_downgrade(migration_database):
     database, config = migration_database
     command.upgrade(config, "head")
-    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0001"
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == ScriptDirectory.from_config(config).get_current_head()
     command.check(config)
-    _query(database, "INSERT INTO categories(name,parent_id) VALUES ('Сохранить',1)")
+    _query(database, "INSERT INTO categories(name,parent_id,code) VALUES ('Сохранить',1,'KEEP')")
     before = _snapshot(database)
     command.upgrade(config, "head")
     assert _snapshot(database) == before
@@ -139,14 +139,45 @@ def test_existing_schema_requires_explicit_adoption_and_preserves_data(migration
     _create_existing_database(database, config)
     before = _snapshot(database)
     with pytest.raises(CommandError, match="adopt_existing"):
-        command.upgrade(config, "head")
+        command.upgrade(config, "0001")
     assert _snapshot(database) == before
     assert _query(database, "SELECT to_regclass('public.alembic_version')")[0][0] is None
 
     config.cmd_opts = Namespace(x=["adopt_existing=true"])
-    command.upgrade(config, "head")
+    command.upgrade(config, "0001")
     assert _snapshot(database) == before
     assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0001"
+
+
+def test_category_migration_preserves_assignments_and_product_values(migration_database):
+    database, config = migration_database
+    _create_existing_database(database, config)
+    _query(database, "INSERT INTO categories(name,parent_id) VALUES ('Потомок',2)")
+    _query(database, "INSERT INTO categories(name,parent_id) VALUES ('Ядра',1),('Адаптеры',1)")
+    _query(database, "UPDATE category_parameters SET is_required=1, min_value=1, max_value=128")
+    _query(database, "INSERT INTO category_parameters(category_id,parameter_id,priority,is_required,is_inherited,source_category_id,min_value,max_value) VALUES (3,1,20,1,1,2,8,256)")
+    before = _snapshot(database)
+    config.cmd_opts = Namespace(x=["adopt_existing=true"])
+    command.upgrade(config, "head")
+    after = _snapshot(database)
+    for table in before:
+        if table not in {"categories", "category_parameters"}:
+            assert after[table] == before[table], table
+    categories = _query(database, "SELECT id,code,quantity_unit_id FROM categories ORDER BY id")
+    assert [row["code"] for row in categories] == ["ROOT", "CAT-2", "CAT-3", "CAT-4", "CAT-5"]
+    assert all(row["quantity_unit_id"] is None for row in categories)
+    ordered = _query(database, "SELECT name,sort_order FROM categories WHERE parent_id=1 ORDER BY sort_order,name,id")
+    assert [row["name"] for row in ordered] == ["Адаптеры", "Процессоры", "Ядра"]
+    assert [row["sort_order"] for row in ordered] == [0, 1, 2]
+    assignments = _query(database, "SELECT category_id,is_required,min_value,max_value FROM category_parameters ORDER BY category_id")
+    assert len(assignments) == 2 and all(row["is_required"] is True for row in assignments)
+    assert assignments[1]["min_value"] == 8 and assignments[1]["max_value"] == 256
+    command.check(config)
+    command.downgrade(config, "0001")
+    restored = _query(database, "SELECT is_required,is_inherited,source_category_id FROM category_parameters")
+    assert all(row["is_required"] == 1 and row["is_inherited"] == 0 and row["source_category_id"] is None for row in restored)
+    command.upgrade(config, "head")
+    assert _snapshot(database)["product_parameter_values"] == before["product_parameter_values"]
     command.check(config)
 
 
@@ -223,7 +254,8 @@ def test_api_refuses_unknown_revision_and_does_not_repair_root(migration_databas
     assert "Версия БД" in result.stderr
     assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "unknown_revision"
 
-    _query(database, "UPDATE alembic_version SET version_num='0001'")
+    head = ScriptDirectory.from_config(config).get_current_head()
+    _query(database, f"UPDATE alembic_version SET version_num='{head}'")
     _query(database, "DELETE FROM categories")
     result = _api_process(database, "with TestClient(app): pass")
     assert result.returncode != 0

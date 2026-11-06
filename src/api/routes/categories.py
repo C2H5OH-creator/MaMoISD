@@ -31,7 +31,7 @@ categories_router = APIRouter(tags=["database-categories"])
 )
 async def create_category_endpoint(payload: CategoryCreateRequest) -> CategoryResponse:
     try:
-        category = await create_category(name=payload.name, parent_id=payload.parent_id)
+        category = await create_category(**payload.model_dump())
     except TreeError as exc:
         _raise_tree_error(exc)
     return CategoryResponse(**category)
@@ -64,14 +64,14 @@ async def get_category_endpoint(category_id: int) -> CategoryResponse:
     "/categories/{category_id}",
     response_model=CategoryResponse,
     dependencies=[Depends(require_admin)],
-    summary="Переименовать категорию",
+    summary="Изменить метаданные категории",
 )
 async def update_category_endpoint(
     category_id: int,
     payload: CategoryUpdateRequest,
 ) -> CategoryResponse:
     try:
-        category = await update_category(category_id, name=payload.name)
+        category = await update_category(category_id, changes=payload.model_dump(exclude_unset=True))
     except TreeError as exc:
         _raise_tree_error(exc)
     return CategoryResponse(**category)

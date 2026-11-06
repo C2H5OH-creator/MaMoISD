@@ -22,6 +22,9 @@ def _row_to_category_dict(row) -> dict[str, object]:
         "id": int(row.id),
         "name": str(row.name),
         "parent_id": int(row.parent_id) if row.parent_id is not None else None,
+        "code": str(row.code),
+        "sort_order": int(row.sort_order),
+        "quantity_unit_id": int(row.quantity_unit_id) if row.quantity_unit_id is not None else None,
     }
 
 
@@ -80,10 +83,6 @@ def _row_to_category_parameter_dict(row) -> dict[str, object]:
         "parameter_id": int(row.parameter_id),
         "priority": int(row.priority),
         "is_required": bool(row.is_required),
-        "is_inherited": bool(row.is_inherited),
-        "source_category_id": (
-            int(row.source_category_id) if row.source_category_id is not None else None
-        ),
         "min_value": float(row.min_value) if row.min_value is not None else None,
         "max_value": float(row.max_value) if row.max_value is not None else None,
         "parameter": parameter,

@@ -225,11 +225,10 @@ export async function renderCategoryParametersList() {
     els.categoryParametersList.innerHTML = parameters
       .map((item) => {
         const parameter = item.parameter;
-        const inherited = item.is_inherited ? "унаследован" : "собственный";
         const bounds = item.min_value !== null || item.max_value !== null
           ? `, диапазон ${item.min_value ?? "-∞"}...${item.max_value ?? "+∞"}`
           : "";
-        return `<p><strong>${escapeHtml(parameter?.name ?? `#${item.parameter_id}`)}</strong><span>${escapeHtml(parameter?.parameter_type ?? "")}, ${inherited}${bounds}</span></p>`;
+        return `<p><strong>${escapeHtml(parameter?.name ?? `#${item.parameter_id}`)}</strong><span>${escapeHtml(parameter?.parameter_type ?? "")}, приоритет ${item.priority}${bounds}</span></p>`;
       })
       .join("");
   } catch (error) {
@@ -238,6 +237,15 @@ export async function renderCategoryParametersList() {
 }
 
 export function renderCategories() {
+  const currentUnitId = els.categoryQuantityUnitSelect.value;
+  els.categoryQuantityUnitSelect.innerHTML = '<option value="">Не задана</option>';
+  for (const unit of state.measurementUnits) {
+    const option = document.createElement("option");
+    option.value = String(unit.id);
+    option.textContent = `${unit.full_name} (${unit.short_name})`;
+    els.categoryQuantityUnitSelect.append(option);
+  }
+  els.categoryQuantityUnitSelect.value = currentUnitId;
   const currentParentCategoryId = els.parentCategorySelect.value;
   const currentProductCategoryId = els.productCategorySelect.value;
   const currentParameterCategoryId = els.parameterCategorySelect.value;
@@ -270,7 +278,8 @@ export function renderCategories() {
     card.className = "category-card";
     card.innerHTML = `
       <strong>${escapeHtml(category.name)}</strong>
-      <small>ID ${category.id}${category.parent_id ? `, родитель ${category.parent_id}` : ", корень"}</small>
+      <small>${escapeHtml(category.code)}, порядок ${category.sort_order}${category.parent_id ? `, родитель ${category.parent_id}` : ", корень"}</small>
+      <small>Единица количества: ${escapeHtml(state.measurementUnits.find((unit) => unit.id === category.quantity_unit_id)?.short_name ?? "не задана")}</small>
       <div class="meta"><span>${productsCount} товаров</span></div>
       ${adminActions}
     `;

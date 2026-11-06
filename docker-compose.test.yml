@@ -1,0 +1,32 @@
+# Самостоятельное окружение: не объединять с рабочим docker-compose.yml.
+name: mispris-tests
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mispris_test
+      POSTGRES_PASSWORD: mispris_test_only
+      POSTGRES_DB: mispris_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mispris_test -d mispris_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: mispris_test
+      POSTGRES_PASSWORD: mispris_test_only
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: mispris_test
+      TEST_POSTGRES_DB: mispris_test

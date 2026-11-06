@@ -62,6 +62,87 @@ def test_parameter_inherits_to_existing_and_new_descendants(api) -> None:
     assert new_child_parameters[0]["source_category_id"] == parent["id"]
 
 
+def test_copied_parameter_settings_are_independent(api) -> None:
+    parent = api.create_category("Процессоры")
+    parameter = api.create_parameter("cores", parameter_type="integer")
+    parent_assignment = api.assign_parameter(
+        parent["id"], parameter["id"], priority=10, min_value=1, max_value=128
+    )
+    child = api.create_category("Серверные", parent["id"])
+    child_response = api.client.get(f"/database/categories/{child['id']}/parameters")
+    assert child_response.status_code == 200, child_response.text
+    child_assignment = child_response.json()[0]
+
+    parent_response = api.client.patch(
+        f"/database/category-parameters/{parent_assignment['id']}",
+        json={"priority": 20, "is_required": True, "min_value": 2, "max_value": 64},
+        headers=api.headers,
+    )
+    assert parent_response.status_code == 200, parent_response.text
+    parent_snapshot = api.client.get(f"/database/categories/{parent['id']}/parameters")
+    assert parent_snapshot.status_code == 200, parent_snapshot.text
+    assert parent_snapshot.json()[0]["min_value"] == 2
+    assert parent_snapshot.json()[0]["max_value"] == 64
+    unchanged_child = api.client.get(f"/database/categories/{child['id']}/parameters")
+    assert unchanged_child.status_code == 200, unchanged_child.text
+    assert unchanged_child.json() == [child_assignment]
+
+    edited_child = api.client.patch(
+        f"/database/category-parameters/{child_assignment['id']}",
+        json={"priority": 30, "is_required": False, "min_value": 4, "max_value": 256},
+        headers=api.headers,
+    )
+    assert edited_child.status_code == 200, edited_child.text
+    unchanged_parent = api.client.get(f"/database/categories/{parent['id']}/parameters")
+    assert unchanged_parent.status_code == 200, unchanged_parent.text
+    assert unchanged_parent.json() == parent_snapshot.json()
+
+
+def test_copy_from_parent_adds_missing_parameters_without_overwriting(api) -> None:
+    parent = api.create_category("Процессоры")
+    parameter = api.create_parameter("cores", parameter_type="integer")
+    api.assign_parameter(parent["id"], parameter["id"], min_value=1, max_value=128)
+    child = api.create_category("Серверные", parent["id"])
+    child_response = api.client.get(f"/database/categories/{child['id']}/parameters")
+    assert child_response.status_code == 200, child_response.text
+    copied_assignment = child_response.json()[0]
+
+    removed = api.client.delete(
+        f"/database/category-parameters/{copied_assignment['id']}", headers=api.headers
+    )
+    assert removed.status_code == 200, removed.text
+    restored = api.client.post(
+        f"/database/categories/{child['id']}/parameters/copy-from-parent",
+        headers=api.headers,
+    )
+    assert restored.status_code == 200, restored.text
+    assert len(restored.json()) == 1
+    assignment = restored.json()[0]
+    assert assignment["parameter_id"] == parameter["id"]
+    assert assignment["min_value"] == 1
+    assert assignment["max_value"] == 128
+
+    edited = api.client.patch(
+        f"/database/category-parameters/{assignment['id']}",
+        json={"priority": 30, "is_required": True, "min_value": 4, "max_value": 256},
+        headers=api.headers,
+    )
+    assert edited.status_code == 200, edited.text
+    child_snapshot = api.client.get(f"/database/categories/{child['id']}/parameters")
+    assert child_snapshot.status_code == 200, child_snapshot.text
+    assert child_snapshot.json()[0]["priority"] == 30
+    assert child_snapshot.json()[0]["is_required"] is True
+    assert child_snapshot.json()[0]["min_value"] == 4
+    assert child_snapshot.json()[0]["max_value"] == 256
+    for _ in range(2):
+        repeated = api.client.post(
+            f"/database/categories/{child['id']}/parameters/copy-from-parent",
+            headers=api.headers,
+        )
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json() == child_snapshot.json()
+
+
 def test_all_parameter_value_types(api) -> None:
     category = api.create_category("Комплектующие")
     product = api.create_product(category["id"], "Товар")

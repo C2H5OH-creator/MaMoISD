@@ -185,6 +185,20 @@ pip install -r requirements.txt
 uvicorn src.main:app --reload
 ```
 
+## Проверки и подготовка к лабораторной №5
+
+План рефакторинга: [TODO.md](TODO.md). Исходная схема и согласованные правила копирования параметров: [docs/refactoring-baseline.md](docs/refactoring-baseline.md).
+
+Контрактные тесты можно запустить без локального Python и `local_settings.py`, в отдельном Docker-окружении:
+
+```bash
+docker compose -f docker-compose.test.yml build tests
+docker compose -f docker-compose.test.yml run --rm tests
+docker compose -f docker-compose.test.yml down
+```
+
+Используются Python 3.12 и PostgreSQL 16. Тестовая БД находится в `tmpfs`, без публикации порта и подключения рабочего тома `pg_data`; при остановке контейнера PostgreSQL её данные исчезают. Этот Compose-файл запускается самостоятельно, без объединения с рабочим. Подробности: [src/tests/README.md](src/tests/README.md).
+
 ## Основные эндпоинты
 
 ### Служебные

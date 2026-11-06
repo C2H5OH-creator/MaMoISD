@@ -209,6 +209,31 @@ POSTGRES_DB=mispris_test
 
 ## Запуск
 
+### Изолированное Docker-окружение
+
+Из корня репозитория, без локальных зависимостей и `local_settings.py`:
+
+```bash
+docker compose -f docker-compose.test.yml build tests
+docker compose -f docker-compose.test.yml run --rm tests
+```
+
+`run` запускает тестовый PostgreSQL и ждёт его healthcheck. Для повторного прогона используйте ту же команду `run`. После изменения исходников сначала пересоберите тестовый образ. Для отдельного набора можно переопределить команду:
+
+```bash
+docker compose -f docker-compose.test.yml run --rm tests pytest -q -p no:cacheprovider src/tests/test_parameters.py
+```
+
+Остановка окружения:
+
+```bash
+docker compose -f docker-compose.test.yml down
+```
+
+Это самостоятельный Compose-проект `mispris-tests`; не объединяйте его с рабочим `docker-compose.yml`. Он не использует `pg_data`, не публикует порты, не читает локальные параметры подключения. PostgreSQL хранит базу в `tmpfs`, поэтому остановка его контейнера удаляет тестовые данные. Тесты по-прежнему ограничивают имя очищаемой БД суффиксом `_test`.
+
+### Локальное окружение
+
 Запуск выполняется из корня репозитория:
 
 ```bash

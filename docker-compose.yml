@@ -21,7 +21,6 @@ services:
 
   api:
     <<: *application
-    container_name: mispris-api
     depends_on:
       postgres:
         condition: service_healthy
@@ -33,7 +32,6 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: mispris-postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: VeryStrongP@sswOrd!#13

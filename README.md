@@ -580,3 +580,7 @@ docker compose -f docker-compose.test.yml down
 - [docs/appendix_a.md](docs/1%20part/ИИ_текст/appendix_a.md) — приложение А.
 
 Файлы `src/api/models.py`, `src/api/database.py` и `src/db/database.py` сохранены как прослойки совместимости со старыми импортами. Новый код следует размещать в пакетах `src/api/schemas/`, `src/api/routes/` и сущностных модулях `src/db/`.
+
+## Подготовка объединения характеристик
+
+Для ревизии `0003` доступен read-only аудит: `python -m src.db.audit_specifications > specification-audit.json`. Он показывает предполагаемый перенос и конфликты, не изменяет БД. Старые таблицы и API пока сохранены. [Правила, коды завершения и ограничения](docs/specification-transfer.md).

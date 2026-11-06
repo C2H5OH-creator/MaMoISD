@@ -21,30 +21,48 @@ export function getCategoryName(categoryId) {
   return state.categories.find((category) => category.id === categoryId)?.name ?? "Без категории";
 }
 
-export function getSpecValue(spec) {
-  if (spec.value !== null && spec.value !== undefined) {
-    const customUnit = spec.custom_unit_short_name ? ` ${spec.custom_unit_short_name}` : "";
-    return `${spec.value}${customUnit}`;
+export function getParameterValueText(value) {
+  if (value.enum_value_id !== null && value.enum_value_id !== undefined) {
+    return state.enumValues[String(value.enum_value_id)] ?? `enum #${value.enum_value_id}`;
   }
 
-  if (spec.enum_value_id !== null && spec.enum_value_id !== undefined) {
-    return state.enumValues[String(spec.enum_value_id)] ?? `enum #${spec.enum_value_id}`;
+  for (const field of ["val_int", "val_real", "val_str", "val_datetime"]) {
+    if (value[field] !== null && value[field] !== undefined) {
+      const unit = state.measurementUnits.find((item) => item.id === value.parameter?.unit_id);
+      const unitText = unit && ["val_int", "val_real"].includes(field) ? ` ${unit.short_name}` : "";
+      return `${value[field]}${unitText}`;
+    }
   }
-
   return "не задано";
 }
 
-function getFinalEnumValues() {
-  return state.enumerationDetails.flatMap((enumeration) =>
-    (enumeration.values ?? [])
-      .filter((item) => item.item_type === "value" && item.value !== null)
-      .map((item) => ({
-        id: item.id,
-        value: item.value,
-        enumId: enumeration.id,
-        enumName: enumeration.name,
-      })),
-  );
+function getFinalEnumValues(enumId = null) {
+  const detailsById = new Map(state.enumerationDetails.map((item) => [item.id, item]));
+  const result = [];
+
+  function collect(currentId, rootName, path) {
+    if (path.has(currentId)) {
+      return;
+    }
+    const enumeration = detailsById.get(currentId);
+    if (!enumeration) {
+      return;
+    }
+    const nextPath = new Set(path).add(currentId);
+    for (const item of enumeration.values ?? []) {
+      if (item.item_type === "value" && item.value !== null) {
+        result.push({ id: item.id, value: item.value, enumName: rootName });
+      } else if (item.item_type === "enum" && item.child_enum_id !== null) {
+        collect(item.child_enum_id, rootName, nextPath);
+      }
+    }
+  }
+
+  const rootIds = enumId === null ? state.enumerations.map((item) => item.id) : [enumId];
+  for (const rootId of rootIds) {
+    collect(rootId, detailsById.get(rootId)?.name ?? `enum #${rootId}`, new Set());
+  }
+  return result;
 }
 
 export function fillEnumerationSelect(select, placeholder, excludeEnumId = null) {
@@ -65,9 +83,9 @@ export function fillEnumerationSelect(select, placeholder, excludeEnumId = null)
   }
 }
 
-export function fillEnumValueSelect(select, selectedValue = "") {
-  select.innerHTML = '<option value="">Выберите значение</option>';
-  for (const item of getFinalEnumValues()) {
+export function fillEnumValueSelect(select, selectedValue = "", enumId = null) {
+  select.innerHTML = '<option value="">Не задано</option>';
+  for (const item of getFinalEnumValues(enumId)) {
     const option = document.createElement("option");
     option.value = String(item.id);
     option.textContent = `${item.enumName}: ${item.value}`;

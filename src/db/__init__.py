@@ -80,7 +80,6 @@ from src.db.schema import (
     products_table,
     specifications_table,
 )
-from src.db.specifications import list_specifications, resolve_specification_references
 from src.db.tree import get_database_summary, get_tree
 
 __all__ = [
@@ -129,7 +128,6 @@ __all__ = [
     "list_product_parameter_values",
     "list_products",
     "list_products_by_category_with_parameters",
-    "list_specifications",
     "measurement_units_table",
     "metadata",
     "move_category",
@@ -140,7 +138,6 @@ __all__ = [
     "product_specifications_table",
     "products_table",
     "remove_parameter_from_category",
-    "resolve_specification_references",
     "set_product_parameter_value",
     "specifications_table",
     "update_category",

@@ -8,15 +8,17 @@ import {
   formatPrice,
   getCartQuantity,
   getCategoryName,
-  getSpecValue,
+  getParameterValueText,
   showToast,
 } from "./utils.js";
 
 function getAvailableSpecs() {
   const names = new Set();
   for (const product of state.products) {
-    for (const spec of product.specifications ?? []) {
-      names.add(spec.name);
+    for (const value of product.parameter_values ?? []) {
+      if (value.parameter) {
+        names.add(value.parameter.name);
+      }
     }
   }
   return [...names].sort((left, right) => left.localeCompare(right, "ru"));
@@ -40,8 +42,8 @@ function productMatchesText(product) {
     return true;
   }
 
-  const specText = (product.specifications ?? [])
-    .map((spec) => `${spec.name} ${getSpecValue(spec)}`)
+  const specText = (product.parameter_values ?? [])
+    .map((value) => `${value.parameter?.name ?? ""} ${getParameterValueText(value)}`)
     .join(" ")
     .toLowerCase();
 
@@ -63,9 +65,9 @@ function productMatchesSpec(product) {
   }
 
   const expectedValue = state.appliedFilters.specValue.trim().toLowerCase();
-  return (product.specifications ?? []).some((spec) => {
-    const matchesName = !state.appliedFilters.specName || spec.name === state.appliedFilters.specName;
-    const matchesValue = !expectedValue || getSpecValue(spec).toLowerCase().includes(expectedValue);
+  return (product.parameter_values ?? []).some((value) => {
+    const matchesName = !state.appliedFilters.specName || value.parameter?.name === state.appliedFilters.specName;
+    const matchesValue = !expectedValue || getParameterValueText(value).toLowerCase().includes(expectedValue);
     return matchesName && matchesValue;
   });
 }
@@ -105,7 +107,7 @@ function getFilteredProducts() {
 
 export function renderStats() {
   const specsCount = state.products.reduce(
-    (count, product) => count + (product.specifications?.length ?? 0),
+    (count, product) => count + (product.parameter_values?.length ?? 0),
     0,
   );
 
@@ -170,10 +172,19 @@ export function renderEnumerationControls() {
   const currentEnumValueEnumId = els.enumValueEnumSelect.value;
   const currentChildEnumId = els.enumChildSelect.value;
   const currentParameterEnumId = els.parameterEnumSelect.value;
+  const currentParameterUnitId = els.parameterUnitSelect.value;
   fillEnumerationSelect(els.enumValueEnumSelect, "Выберите перечисление");
   els.enumValueEnumSelect.value = currentEnumValueEnumId;
   fillEnumerationSelect(els.parameterEnumSelect, "Выберите перечисление");
   els.parameterEnumSelect.value = currentParameterEnumId;
+  els.parameterUnitSelect.innerHTML = '<option value="">Без единицы измерения</option>';
+  for (const unit of state.measurementUnits) {
+    const option = document.createElement("option");
+    option.value = String(unit.id);
+    option.textContent = `${unit.full_name} (${unit.short_name})`;
+    els.parameterUnitSelect.append(option);
+  }
+  els.parameterUnitSelect.value = currentParameterUnitId;
 
   const selectedEnumId = Number(els.enumValueEnumSelect.value);
   fillEnumerationSelect(
@@ -184,9 +195,9 @@ export function renderEnumerationControls() {
   els.enumChildSelect.value = currentChildEnumId;
   renderEnumValuesList();
 
-  for (const enumSelect of els.specRows.querySelectorAll('[name="spec_enum_value_id"]')) {
+  for (const enumSelect of els.specRows.querySelectorAll('[name="parameter_value"][data-enum-id]')) {
     const currentValue = enumSelect.value;
-    fillEnumValueSelect(enumSelect, currentValue);
+    fillEnumValueSelect(enumSelect, currentValue, Number(enumSelect.dataset.enumId));
   }
 }
 
@@ -302,9 +313,9 @@ export function renderProducts() {
   renderFilterSummary(products.length);
 
   for (const product of products) {
-    const specs = (product.specifications ?? []).slice(0, 4);
+    const specs = (product.parameter_values ?? []).slice(0, 4);
     const specItems = specs
-      .map((spec) => `<li>${escapeHtml(spec.name)}: <strong>${escapeHtml(getSpecValue(spec))}</strong></li>`)
+      .map((value) => `<li>${escapeHtml(value.parameter?.name ?? `Параметр #${value.parameter_id}`)}: <strong>${escapeHtml(getParameterValueText(value))}</strong></li>`)
       .join("");
     const description = escapeHtml(product.description ?? "Описание товара не заполнено.");
     const categoryName = escapeHtml(getCategoryName(product.category_id));

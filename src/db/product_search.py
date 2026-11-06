@@ -7,7 +7,6 @@ from src.db.helpers import (
     _get_category_row,
     _get_parameter_row,
 )
-from src.db.product_parameters import list_product_parameter_values
 from src.db.products import get_product
 from src.db.schema import products_table
 
@@ -68,12 +67,7 @@ async def list_products_by_category_with_parameters(category_id: int) -> list[di
         )
         products = products_result.mappings().all()
 
-    result: list[dict[str, object]] = []
-    for product in products:
-        product_payload = await get_product(int(product["id"]))
-        product_payload["parameter_values"] = await list_product_parameter_values(int(product["id"]))
-        result.append(product_payload)
-    return result
+    return [await get_product(int(product["id"])) for product in products]
 
 
 async def filter_products_by_parameters(

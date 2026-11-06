@@ -119,6 +119,52 @@ async def _validate_product_parameter_value(
     raise TreeError("Недопустимый тип параметра")
 
 
+async def _set_product_parameter_value(
+    session: AsyncSession,
+    *,
+    product,
+    parameter_id: int,
+    val_real: Decimal | None = None,
+    val_int: int | None = None,
+    val_str: str | None = None,
+    val_datetime: datetime | None = None,
+    enum_value_id: int | None = None,
+) -> dict[str, object]:
+    product_id = int(product["id"])
+    parameter = await _get_parameter_row(session, parameter_id)
+    if parameter is None:
+        raise TreeError(f"Параметр с id={parameter_id} не найден")
+    category_parameter = await _get_category_parameter_for_value(
+        session,
+        category_id=int(product["category_id"]),
+        parameter_id=parameter_id,
+    )
+    if category_parameter is None:
+        raise TreeError("Параметр не назначен категории данного изделия")
+
+    values = await _validate_product_parameter_value(
+        session,
+        product=product,
+        parameter=parameter,
+        category_parameter=category_parameter,
+        val_real=val_real,
+        val_int=val_int,
+        val_str=val_str,
+        val_datetime=val_datetime,
+        enum_value_id=enum_value_id,
+    )
+
+    result = await session.execute(
+        insert(product_parameter_values_table)
+        .values(product_id=product_id, parameter_id=parameter_id, **values)
+        .on_conflict_do_update(index_elements=["product_id", "parameter_id"], set_=values)
+        .returning(product_parameter_values_table)
+    )
+    payload = _row_to_product_parameter_value_dict(result.mappings().one())
+    payload["parameter"] = _row_to_parameter_dict(parameter)
+    return payload
+
+
 async def set_product_parameter_value(
     *,
     product_id: int,
@@ -133,37 +179,16 @@ async def set_product_parameter_value(
         product = await _get_product_row(session, product_id)
         if product is None:
             raise TreeError(f"Комплектующее с id={product_id} не найдено")
-        parameter = await _get_parameter_row(session, parameter_id)
-        if parameter is None:
-            raise TreeError(f"Параметр с id={parameter_id} не найден")
-        category_parameter = await _get_category_parameter_for_value(
-            session,
-            category_id=int(product["category_id"]),
-            parameter_id=parameter_id,
-        )
-        if category_parameter is None:
-            raise TreeError("Параметр не назначен категории данного изделия")
-
-        values = await _validate_product_parameter_value(
+        payload = await _set_product_parameter_value(
             session,
             product=product,
-            parameter=parameter,
-            category_parameter=category_parameter,
+            parameter_id=parameter_id,
             val_real=val_real,
             val_int=val_int,
             val_str=val_str,
             val_datetime=val_datetime,
             enum_value_id=enum_value_id,
         )
-
-        result = await session.execute(
-            insert(product_parameter_values_table)
-            .values(product_id=product_id, parameter_id=parameter_id, **values)
-            .on_conflict_do_update(index_elements=["product_id", "parameter_id"], set_=values)
-            .returning(product_parameter_values_table)
-        )
-        payload = _row_to_product_parameter_value_dict(result.mappings().one())
-        payload["parameter"] = _row_to_parameter_dict(parameter)
         await session.commit()
         return payload
 

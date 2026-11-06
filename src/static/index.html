@@ -52,7 +52,7 @@
                 <dd id="productsCount">...</dd>
               </div>
               <div>
-                <dt>Спецификаций</dt>
+                <dt>Значений параметров</dt>
                 <dd id="specsCount">...</dd>
               </div>
             </dl>
@@ -241,9 +241,9 @@
               </label>
               <div class="spec-editor">
                 <div class="inline-head">
-                  <h4>Характеристики</h4>
-                  <button id="addSpecButton" class="button ghost" type="button">Добавить</button>
+                  <h4>Характеристики категории</h4>
                 </div>
+                <p>Пустые значения не сохраняются. Обязательные параметры проверяются при активации изделия.</p>
                 <div id="specRows" class="spec-rows"></div>
               </div>
               <div class="form-actions">
@@ -336,6 +336,12 @@
                 <span>Перечисление для параметра</span>
                 <select id="parameterEnumSelect" name="enum_id">
                   <option value="">Выберите перечисление</option>
+                </select>
+              </label>
+              <label id="parameterUnitWrap" hidden>
+                <span>Единица измерения</span>
+                <select id="parameterUnitSelect" name="unit_id">
+                  <option value="">Без единицы измерения</option>
                 </select>
               </label>
               <div class="form-row">

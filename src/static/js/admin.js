@@ -1,4 +1,4 @@
-import { requestJson, submitJson } from "./api.js";
+import { fetchJson, requestJson, submitJson } from "./api.js";
 import {
   addToCart,
   removeFromCart,
@@ -19,77 +19,99 @@ import {
   showToast,
 } from "./utils.js";
 
-export function addSpecRow(spec = {}) {
-  const row = document.createElement("div");
-  row.className = "spec-row";
-  row.innerHTML = `
-    <input name="spec_name" type="text" maxlength="255" placeholder="Название характеристики" value="${escapeHtml(spec.name ?? "")}" />
-    <select name="spec_type">
-      <option value="value">Произвольное значение</option>
-      <option value="enum">Из перечисления</option>
-    </select>
-    <input name="spec_value" type="text" maxlength="1000" placeholder="Значение" value="${escapeHtml(spec.value ?? "")}" />
-    <select name="spec_enum_value_id"></select>
-    <button class="button ghost" type="button" data-action="remove-spec-row">Удалить</button>
-  `;
+const parameterValueFields = {
+  integer: "val_int",
+  real: "val_real",
+  string: "val_str",
+  datetime: "val_datetime",
+  enum: "enum_value_id",
+};
 
-  const typeSelect = row.querySelector('[name="spec_type"]');
-  const valueInput = row.querySelector('[name="spec_value"]');
-  const enumSelect = row.querySelector('[name="spec_enum_value_id"]');
-  fillEnumValueSelect(enumSelect, spec.enum_value_id ?? "");
-  typeSelect.value = spec.enum_value_id ? "enum" : "value";
-
-  function syncSpecRow() {
-    const enumMode = typeSelect.value === "enum";
-    valueInput.hidden = enumMode;
-    enumSelect.hidden = !enumMode;
-  }
-
-  typeSelect.addEventListener("change", syncSpecRow);
-  syncSpecRow();
-  els.specRows.append(row);
-}
-
-function resetSpecRows(specifications = []) {
+function renderProductParameterRows(assignments, parameterValues) {
   els.specRows.innerHTML = "";
-  if (specifications.length === 0) {
-    addSpecRow();
+  if (assignments.length === 0) {
+    els.specRows.innerHTML = "<p>Сначала назначьте параметры выбранной категории.</p>";
     return;
   }
-  for (const specification of specifications) {
-    addSpecRow(specification);
+
+  const valuesByParameter = new Map(
+    parameterValues.map((value) => [value.parameter_id, value]),
+  );
+  for (const assignment of assignments) {
+    const parameter = assignment.parameter;
+    if (!parameter) {
+      continue;
+    }
+    const savedValue = valuesByParameter.get(parameter.id);
+    const valueField = parameterValueFields[parameter.parameter_type];
+    const currentValue = savedValue?.[valueField];
+    const row = document.createElement("div");
+    row.className = "spec-row";
+    row.dataset.parameterId = String(parameter.id);
+    row.dataset.parameterType = parameter.parameter_type;
+
+    const requiredText = assignment.is_required ? ", обязательный" : "";
+    const unit = state.measurementUnits.find((item) => item.id === parameter.unit_id);
+    const unitText = unit ? `, ${unit.short_name}` : "";
+    const boundsText = assignment.min_value !== null || assignment.max_value !== null
+      ? `, диапазон ${assignment.min_value ?? "−∞"}…${assignment.max_value ?? "+∞"}`
+      : "";
+    row.innerHTML = `
+      <label>
+        <span>${escapeHtml(parameter.name)} (${escapeHtml(parameter.code)})${requiredText}</span>
+        ${parameter.parameter_type === "enum"
+          ? '<select name="parameter_value"><option value="">Не задано</option></select>'
+          : `<input name="parameter_value" type="${parameter.parameter_type === "datetime" ? "datetime-local" : parameter.parameter_type === "string" ? "text" : "number"}" ${parameter.parameter_type === "integer" ? 'step="1"' : parameter.parameter_type === "real" ? 'step="any"' : ""} ${parameter.parameter_type === "string" ? 'maxlength="1000"' : ""} />`}
+      </label>
+      <small>${escapeHtml(`${parameter.parameter_type}${unitText}${boundsText}`)}</small>
+    `;
+    const control = row.querySelector('[name="parameter_value"]');
+    if (parameter.parameter_type === "enum") {
+      control.dataset.enumId = String(parameter.enum_id);
+      fillEnumValueSelect(control, currentValue ?? "", parameter.enum_id);
+    } else if (currentValue !== null && currentValue !== undefined) {
+      control.value = parameter.parameter_type === "datetime"
+        ? String(currentValue).slice(0, 16)
+        : String(currentValue);
+    }
+    els.specRows.append(row);
   }
 }
 
-function readProductSpecifications() {
-  const specs = [];
-  for (const row of els.specRows.querySelectorAll(".spec-row")) {
-    const name = row.querySelector('[name="spec_name"]').value.trim();
-    const type = row.querySelector('[name="spec_type"]').value;
-    if (!name) {
+export async function loadProductParameterValues(parameterValues = []) {
+  const categoryId = Number(els.productCategorySelect.value);
+  if (!categoryId) {
+    els.specRows.innerHTML = "<p>Выберите категорию, чтобы увидеть её параметры.</p>";
+    return;
+  }
+  try {
+    const assignments = await fetchJson(`/database/categories/${categoryId}/parameters`);
+    if (Number(els.productCategorySelect.value) === categoryId) {
+      renderProductParameterRows(assignments, parameterValues);
+    }
+  } catch (error) {
+    els.specRows.innerHTML = `<p>Ошибка загрузки параметров: ${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function readProductParameterValues() {
+  const values = [];
+  for (const row of els.specRows.querySelectorAll(".spec-row[data-parameter-id]")) {
+    const control = row.querySelector('[name="parameter_value"]');
+    const rawValue = control.value.trim();
+    if (!rawValue) {
       continue;
     }
-    if (type === "enum") {
-      const enumValueId = row.querySelector('[name="spec_enum_value_id"]').value;
-      if (!enumValueId) {
-        throw new Error(`Для характеристики "${name}" нужно выбрать значение перечисления`);
-      }
-      specs.push({
-        name,
-        enum_value_id: Number(enumValueId),
-      });
-    } else {
-      const value = row.querySelector('[name="spec_value"]').value.trim();
-      if (!value) {
-        throw new Error(`Для характеристики "${name}" нужно заполнить значение`);
-      }
-      specs.push({
-        name,
-        value,
-      });
-    }
+    const parameterType = row.dataset.parameterType;
+    const valueField = parameterValueFields[parameterType];
+    values.push({
+      parameter_id: Number(row.dataset.parameterId),
+      [valueField]: parameterType === "integer" || parameterType === "enum"
+        ? Number(rawValue)
+        : rawValue,
+    });
   }
-  return specs;
+  return values;
 }
 
 async function deleteCategory(categoryId) {
@@ -145,19 +167,6 @@ async function deleteProduct(productId) {
   }
 }
 
-function getProductPayload(product, overrides = {}) {
-  return {
-    name: product.name,
-    price: String(product.price),
-    quantity: Number(product.quantity),
-    description: product.description ?? null,
-    specifications: (product.specifications ?? []).map((specification) => ({
-      specification_id: specification.id,
-    })),
-    ...overrides,
-  };
-}
-
 export function resetCategoryForm() {
   state.editingCategoryId = null;
   els.categoryForm.reset();
@@ -177,7 +186,7 @@ export function resetProductForm() {
   els.productSubmitButton.textContent = "Создать товар";
   els.productCancelButton.hidden = true;
   fillCategorySelect(els.productCategorySelect, "Выберите категорию");
-  resetSpecRows();
+  loadProductParameterValues();
 }
 
 function editCategory(categoryId) {
@@ -201,7 +210,7 @@ function editCategory(categoryId) {
   document.querySelector("#admin").scrollIntoView({ behavior: "smooth" });
 }
 
-function editProduct(productId) {
+async function editProduct(productId) {
   const product = state.products.find((item) => item.id === productId);
   if (!product) {
     return;
@@ -213,7 +222,7 @@ function editProduct(productId) {
   els.productForm.elements.price.value = product.price;
   els.productForm.elements.quantity.value = product.quantity;
   els.productForm.elements.description.value = product.description ?? "";
-  resetSpecRows(product.specifications ?? []);
+  await loadProductParameterValues(product.parameter_values ?? []);
   els.productFormTitle.textContent = `Редактирование товара #${product.id}`;
   els.productSubmitButton.textContent = "Сохранить товар";
   els.productCancelButton.hidden = false;
@@ -279,35 +288,24 @@ export async function handleProductSubmit(event) {
   const formData = new FormData(els.productForm);
   const description = String(formData.get("description")).trim();
   const currentProduct = state.products.find((item) => item.id === state.editingProductId);
-  let specifications = [];
-  try {
-    specifications = readProductSpecifications();
-  } catch (error) {
-    setAdminMessage(`Ошибка характеристик товара: ${error.message}`, true);
-    return;
-  }
   const payload = {
     name: String(formData.get("name")).trim(),
     category_id: Number(formData.get("category_id")),
     price: String(formData.get("price")).trim(),
     quantity: Number(formData.get("quantity")),
     description: description || null,
-    specifications,
+    parameter_values: readProductParameterValues(),
   };
 
   try {
     if (currentProduct) {
-      await requestJson(
-        `/database/products/${currentProduct.id}`,
-        "PATCH",
-        getProductPayload(currentProduct, {
-          name: payload.name,
-          price: payload.price,
-          quantity: payload.quantity,
-          description: payload.description,
-          specifications: payload.specifications,
-        }),
-      );
+      await requestJson(`/database/products/${currentProduct.id}`, "PATCH", {
+        name: payload.name,
+        price: payload.price,
+        quantity: payload.quantity,
+        description: payload.description,
+        parameter_values: payload.parameter_values,
+      });
       if (payload.category_id !== currentProduct.category_id) {
         await requestJson(`/database/products/${currentProduct.id}/move`, "PATCH", {
           new_category_id: payload.category_id,
@@ -398,6 +396,7 @@ export async function handleParameterSubmit(event) {
   const code = String(formData.get("code")).trim();
   const description = null;
   const enumId = formData.get("enum_id");
+  const unitId = formData.get("unit_id");
   const minValue = formData.get("min_value");
   const maxValue = formData.get("max_value");
 
@@ -407,7 +406,7 @@ export async function handleParameterSubmit(event) {
       name: String(formData.get("name")).trim(),
       description,
       parameter_type: parameterType,
-      unit_id: null,
+      unit_id: ["integer", "real"].includes(parameterType) && unitId ? Number(unitId) : null,
       enum_id: parameterType === "enum" ? Number(enumId) : null,
     });
     await submitJson(`/database/categories/${categoryId}/parameters`, {
@@ -462,7 +461,9 @@ export function toggleEnumValueMode() {
 }
 
 export function toggleParameterEnumMode() {
-  els.parameterEnumWrap.hidden = els.parameterTypeSelect.value !== "enum";
+  const parameterType = els.parameterTypeSelect.value;
+  els.parameterEnumWrap.hidden = parameterType !== "enum";
+  els.parameterUnitWrap.hidden = !["integer", "real"].includes(parameterType);
 }
 
 export async function handleCardAction(event) {
@@ -488,7 +489,7 @@ export async function handleCardAction(event) {
   } else if (button.dataset.action === "add-to-cart") {
     addToCart(id);
   } else if (button.dataset.action === "edit-product") {
-    editProduct(id);
+    await editProduct(id);
   } else if (button.dataset.action === "delete-product") {
     await deleteProduct(id);
   } else if (button.dataset.action === "change-product-status") {
@@ -513,10 +514,5 @@ export async function handleCardAction(event) {
     }
   } else if (button.dataset.action === "remove-from-cart") {
     removeFromCart(id);
-  } else if (button.dataset.action === "remove-spec-row") {
-    button.closest(".spec-row")?.remove();
-    if (els.specRows.children.length === 0) {
-      addSpecRow();
-    }
   }
 }

@@ -170,7 +170,7 @@ class ApiActions:
         price: float | str = 1000.0,
         quantity: int = 1,
         description: str | None = None,
-        specifications: list[dict[str, Any]] | None = None,
+        parameter_values: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         response = self.client.post(
             "/database/products",
@@ -180,7 +180,7 @@ class ApiActions:
                 "price": price,
                 "quantity": quantity,
                 "description": description,
-                "specifications": specifications or [],
+                "parameter_values": parameter_values or [],
             },
             headers=self.headers,
         )

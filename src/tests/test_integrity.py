@@ -148,7 +148,7 @@ def test_used_parameter_unit_or_enum_cannot_be_redefined(api, kind):
     assert api.client.get(f"/database/parameters/{parameter['id']}").json()[metadata_field] == first["id"]
 
 
-@pytest.mark.parametrize("scenario", ["unique_name", "canonical_specification", "upsert"])
+@pytest.mark.parametrize("scenario", ["unique_name", "shared_parameter", "upsert"])
 def test_concurrent_api_writes_preserve_uniqueness(api, scenario):
     category = api.create_category("Параллельные изменения")
     barrier = Barrier(2)
@@ -156,24 +156,27 @@ def test_concurrent_api_writes_preserve_uniqueness(api, scenario):
         product = api.create_product(category["id"], "Изделие")
         parameter = api.create_parameter("cores", parameter_type="integer")
         api.assign_parameter(category["id"], parameter["id"])
+    elif scenario == "shared_parameter":
+        parameter = api.create_parameter("socket")
+        api.assign_parameter(category["id"], parameter["id"])
 
     def writer(index):
         barrier.wait(timeout=10)
         if scenario == "upsert":
             return api.client.put(f"/database/products/{product['id']}/parameters/{parameter['id']}", json={"val_int": 8 + index}, headers=api.headers)
         name = ["Race", "race"][index] if scenario == "unique_name" else f"Товар {index}"
-        specifications = [{"name": ["Сокет", "сокет"][index], "value": "AM5"}] if scenario == "canonical_specification" else []
-        return api.client.post("/database/products", json={"category_id": category["id"], "name": name, "price": "1.00", "quantity": 0, "specifications": specifications}, headers=api.headers)
+        parameter_values = [{"parameter_id": parameter["id"], "val_str": "AM5"}] if scenario == "shared_parameter" else []
+        return api.client.post("/database/products", json={"category_id": category["id"], "name": name, "price": "1.00", "quantity": 0, "parameter_values": parameter_values}, headers=api.headers)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(writer, [0, 1]))
     if scenario == "unique_name":
         assert sorted(response.status_code for response in results) == [201, 400]
         assert len(api.client.get("/database/products").json()) == 1
-    elif scenario == "canonical_specification":
+    elif scenario == "shared_parameter":
         assert all(response.status_code == 201 for response in results), [r.text for r in results]
-        assert results[0].json()["specifications"][0]["id"] == results[1].json()["specifications"][0]["id"]
-        assert len(api.client.get("/database/specifications").json()) == 1
+        assert results[0].json()["parameter_values"][0]["parameter_id"] == results[1].json()["parameter_values"][0]["parameter_id"]
+        assert len(api.client.get("/database/parameters").json()) == 1
     else:
         assert all(response.status_code == 200 for response in results), [r.text for r in results]
         values = api.client.get(f"/database/products/{product['id']}/parameters").json()

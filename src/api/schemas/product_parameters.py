@@ -4,7 +4,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.api.schemas.common import NumericValue
 from src.api.schemas.parameters import ParameterResponse
-from src.api.schemas.products import ProductResponse
 
 
 class ProductParameterValueRequest(BaseModel):
@@ -53,10 +52,6 @@ class ProductParameterValueResponse(BaseModel):
     val_datetime: datetime | None
     enum_value_id: int | None
     parameter: ParameterResponse | None = None
-
-
-class ProductWithParameterValuesResponse(ProductResponse):
-    parameter_values: list[ProductParameterValueResponse] = Field(default_factory=list)
 
 
 class ProductParameterFilter(BaseModel):

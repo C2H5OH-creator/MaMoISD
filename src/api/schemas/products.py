@@ -1,9 +1,16 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.api.schemas.common import Money
-from src.api.schemas.specifications import SpecificationPayload, SpecificationResponse
+from src.api.schemas.product_parameters import (
+    ProductParameterValueRequest,
+    ProductParameterValueResponse,
+)
+
+
+class ProductParameterValueInput(ProductParameterValueRequest):
+    parameter_id: int = Field(gt=0, examples=[1])
 
 
 class ProductResponse(BaseModel):
@@ -14,7 +21,7 @@ class ProductResponse(BaseModel):
     status: Literal["draft", "active"]
     quantity: int
     description: str | None
-    specifications: list[SpecificationResponse]
+    parameter_values: list[ProductParameterValueResponse] = Field(default_factory=list)
 
 
 class ProductBaseRequest(BaseModel):
@@ -26,7 +33,7 @@ class ProductBaseRequest(BaseModel):
         max_length=1000,
         examples=["8 ядер, 16 потоков"],
     )
-    specifications: list[SpecificationPayload] = Field(default_factory=list)
+    parameter_values: list[ProductParameterValueInput] = Field(default_factory=list)
 
     @field_validator("name")
     @classmethod
@@ -43,6 +50,13 @@ class ProductBaseRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+    @model_validator(mode="after")
+    def validate_unique_parameters(self):
+        parameter_ids = [value.parameter_id for value in self.parameter_values]
+        if len(parameter_ids) != len(set(parameter_ids)):
+            raise ValueError("Для одного параметра можно передать только одно значение")
+        return self
 
 
 class ProductCreateRequest(ProductBaseRequest):

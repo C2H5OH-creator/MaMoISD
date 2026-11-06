@@ -1,5 +1,4 @@
 import {
-  addSpecRow,
   handleCardAction,
   handleCategorySubmit,
   handleEnumerationSubmit,
@@ -7,6 +6,7 @@ import {
   handleParameterSubmit,
   handleParameterCopy,
   handleProductSubmit,
+  loadProductParameterValues,
   resetCategoryForm,
   resetProductForm,
   toggleEnumValueMode,
@@ -33,6 +33,8 @@ async function init() {
   try {
     await loadData();
     renderAuthState();
+    resetProductForm();
+    toggleParameterEnumMode();
   } catch (error) {
     renderError(error);
   }
@@ -51,7 +53,7 @@ els.copyFromParentButton.addEventListener("click", handleParameterCopy);
 els.copyToDescendantsButton.addEventListener("click", handleParameterCopy);
 els.categoryCancelButton.addEventListener("click", resetCategoryForm);
 els.productCancelButton.addEventListener("click", resetProductForm);
-els.addSpecButton.addEventListener("click", () => addSpecRow());
+els.productCategorySelect.addEventListener("change", () => loadProductParameterValues());
 els.enumValueEnumSelect.addEventListener("change", renderEnumerationControls);
 els.enumItemTypeSelect.addEventListener("change", toggleEnumValueMode);
 els.parameterCategorySelect.addEventListener("change", renderCategoryParametersList);

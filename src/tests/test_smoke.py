@@ -39,7 +39,7 @@ def test_database_info_reports_empty_test_database(
     assert payload["root_category_id"] == root_category["id"]
     assert payload["categories_count"] == 1
     assert payload["products_count"] == 0
-    assert payload["specifications_count"] == 0
+    assert payload["parameter_values_count"] == 0
 
 
 def test_repeated_migration_preserves_data(

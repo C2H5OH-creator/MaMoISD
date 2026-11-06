@@ -2,12 +2,12 @@ from sqlalchemy import func, select
 
 from src.db.root import get_root_category_id
 from src.db.engine import get_session_factory
-from src.db.helpers import _row_to_category_dict
+from src.db.helpers import _row_to_category_dict, _row_to_product_parameter_value_dict
 from src.db.schema import (
     categories_table,
-    product_specifications_table,
+    parameters_table,
+    product_parameter_values_table,
     products_table,
-    specifications_table,
 )
 
 
@@ -15,13 +15,15 @@ async def get_database_summary() -> dict[str, object]:
     async with get_session_factory()() as session:
         categories_count = await session.scalar(select(func.count()).select_from(categories_table))
         products_count = await session.scalar(select(func.count()).select_from(products_table))
-        specs_count = await session.scalar(select(func.count()).select_from(specifications_table))
+        values_count = await session.scalar(
+            select(func.count()).select_from(product_parameter_values_table)
+        )
         root_id = await get_root_category_id(session)
         return {
             "root_category_id": root_id,
             "categories_count": int(categories_count or 0),
             "products_count": int(products_count or 0),
-            "specifications_count": int(specs_count or 0),
+            "parameter_values_count": int(values_count or 0),
         }
 
 
@@ -38,27 +40,26 @@ async def get_tree() -> dict[str, object]:
         products_result = await session.execute(
             select(products_table).order_by(products_table.c.id)
         )
-        specs_result = await session.execute(
+        values_result = await session.execute(
             select(
-                product_specifications_table.c.product_id,
-                specifications_table.c.id,
-                specifications_table.c.name,
-                specifications_table.c.value,
-                specifications_table.c.enum_value_id,
-                specifications_table.c.unit_id,
-                specifications_table.c.custom_unit_full_name,
-                specifications_table.c.custom_unit_short_name,
+                product_parameter_values_table,
+                parameters_table.c.code,
+                parameters_table.c.name,
+                parameters_table.c.description,
+                parameters_table.c.parameter_type,
+                parameters_table.c.unit_id,
+                parameters_table.c.enum_id,
             )
             .join(
-                specifications_table,
-                specifications_table.c.id == product_specifications_table.c.specification_id,
+                parameters_table,
+                parameters_table.c.id == product_parameter_values_table.c.parameter_id,
             )
-            .order_by(product_specifications_table.c.product_id, specifications_table.c.id)
+            .order_by(product_parameter_values_table.c.product_id, parameters_table.c.code)
         )
 
     categories = categories_result.mappings().all()
     products = products_result.mappings().all()
-    specifications = specs_result.mappings().all()
+    parameter_values = values_result.mappings().all()
 
     categories_by_id: dict[int, dict[str, object]] = {}
     for row in categories:
@@ -69,28 +70,10 @@ async def get_tree() -> dict[str, object]:
             "products": [],
         }
 
-    specs_by_product: dict[int, list[dict[str, object]]] = {}
-    for row in specifications:
-        specs_by_product.setdefault(int(row["product_id"]), []).append(
-            {
-                "id": int(row["id"]),
-                "name": str(row["name"]),
-                "value": str(row["value"]) if row["value"] is not None else None,
-                "enum_value_id": (
-                    int(row["enum_value_id"]) if row["enum_value_id"] is not None else None
-                ),
-                "unit_id": int(row["unit_id"]) if row["unit_id"] is not None else None,
-                "custom_unit_full_name": (
-                    str(row["custom_unit_full_name"])
-                    if row["custom_unit_full_name"] is not None
-                    else None
-                ),
-                "custom_unit_short_name": (
-                    str(row["custom_unit_short_name"])
-                    if row["custom_unit_short_name"] is not None
-                    else None
-                ),
-            }
+    values_by_product: dict[int, list[dict[str, object]]] = {}
+    for row in parameter_values:
+        values_by_product.setdefault(int(row["product_id"]), []).append(
+            _row_to_product_parameter_value_dict(row)
         )
 
     for row in products:
@@ -108,7 +91,7 @@ async def get_tree() -> dict[str, object]:
                 "status": str(row["status"]),
                 "quantity": int(row["quantity"]),
                 "description": row["description"],
-                "specifications": specs_by_product.get(int(row["id"]), []),
+                "parameter_values": values_by_product.get(int(row["id"]), []),
             }
         )
 

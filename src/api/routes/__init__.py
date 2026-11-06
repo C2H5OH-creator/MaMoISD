@@ -9,12 +9,10 @@ from src.api.routes.product_parameters import product_parameters_router
 from src.api.routes.product_search import product_search_router
 from src.api.routes.products import products_router
 from src.api.routes.service import service_router
-from src.api.routes.specifications import specifications_router
 
 router = APIRouter(prefix="/database")
 
 router.include_router(service_router)
-router.include_router(specifications_router)
 router.include_router(measurement_units_router)
 router.include_router(parameters_router)
 router.include_router(category_parameters_router)

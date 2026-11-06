@@ -39,17 +39,16 @@ from src.api.schemas.product_parameters import (
     ProductParameterSearchRequest,
     ProductParameterValueRequest,
     ProductParameterValueResponse,
-    ProductWithParameterValuesResponse,
 )
 from src.api.schemas.products import (
     ProductBaseRequest,
     ProductCreateRequest,
     ProductMoveRequest,
+    ProductParameterValueInput,
     ProductResponse,
     ProductStatusRequest,
     ProductUpdateRequest,
 )
-from src.api.schemas.specifications import SpecificationPayload, SpecificationResponse
 
 __all__ = [
     "CategoryCreateRequest",
@@ -84,12 +83,10 @@ __all__ = [
     "ProductMoveRequest",
     "ProductParameterFilter",
     "ProductParameterSearchRequest",
+    "ProductParameterValueInput",
     "ProductParameterValueRequest",
     "ProductParameterValueResponse",
     "ProductResponse",
     "ProductStatusRequest",
     "ProductUpdateRequest",
-    "ProductWithParameterValuesResponse",
-    "SpecificationPayload",
-    "SpecificationResponse",
 ]

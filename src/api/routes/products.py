@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status
 
 from src.api.auth import require_admin
-from src.api.errors import _raise_tree_error, _specs_payload
+from src.api.errors import _raise_tree_error
 from src.api.schemas import (
     MessageResponse,
     ProductCreateRequest,
@@ -39,7 +39,7 @@ async def create_product_endpoint(payload: ProductCreateRequest) -> ProductRespo
             price=payload.price,
             quantity=payload.quantity,
             description=payload.description,
-            specifications=_specs_payload(payload.specifications),
+            parameter_values=[value.model_dump() for value in payload.parameter_values],
         )
     except TreeError as exc:
         _raise_tree_error(exc)
@@ -73,7 +73,7 @@ async def get_product_endpoint(product_id: int) -> ProductResponse:
     "/products/{product_id}",
     response_model=ProductResponse,
     dependencies=[Depends(require_admin)],
-    summary="Изменить комплектующее",
+    summary="Изменить комплектующее и его типизированные характеристики",
 )
 async def update_product_endpoint(
     product_id: int,
@@ -86,7 +86,7 @@ async def update_product_endpoint(
             price=payload.price,
             quantity=payload.quantity,
             description=payload.description,
-            specifications=_specs_payload(payload.specifications),
+            parameter_values=[value.model_dump() for value in payload.parameter_values],
         )
     except TreeError as exc:
         _raise_tree_error(exc)

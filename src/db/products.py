@@ -8,10 +8,10 @@ from src.db.errors import TreeError
 from src.db.helpers import (
     _get_category_row,
     _get_product_row,
-    _row_to_spec_dict,
+    _row_to_product_parameter_value_dict,
 )
-from src.db.schema import product_specifications_table, products_table, specifications_table
-from src.db.specifications import resolve_specification_references
+from src.db.product_parameters import _set_product_parameter_value
+from src.db.schema import parameters_table, product_parameter_values_table, products_table
 
 
 async def _product_exists_with_name(
@@ -30,6 +30,35 @@ async def _product_exists_with_name(
     return await session.scalar(stmt) is not None
 
 
+async def _save_product_parameter_values(
+    session: AsyncSession,
+    *,
+    product,
+    parameter_values: list[dict[str, object]],
+) -> None:
+    parameter_ids = [int(value["parameter_id"]) for value in parameter_values]
+    delete_statement = delete(product_parameter_values_table).where(
+        product_parameter_values_table.c.product_id == int(product["id"])
+    )
+    if parameter_ids:
+        delete_statement = delete_statement.where(
+            product_parameter_values_table.c.parameter_id.not_in(parameter_ids)
+        )
+    await session.execute(delete_statement)
+
+    for value in parameter_values:
+        await _set_product_parameter_value(
+            session,
+            product=product,
+            parameter_id=int(value["parameter_id"]),
+            val_real=value.get("val_real"),
+            val_int=value.get("val_int"),
+            val_str=value.get("val_str"),
+            val_datetime=value.get("val_datetime"),
+            enum_value_id=value.get("enum_value_id"),
+        )
+
+
 async def create_product(
     *,
     category_id: int,
@@ -37,7 +66,7 @@ async def create_product(
     price: Decimal,
     quantity: int,
     description: str | None,
-    specifications: list[dict[str, object]],
+    parameter_values: list[dict[str, object]],
 ) -> dict[str, object]:
     async with get_session_factory()() as session:
         category = await _get_category_row(session, category_id)
@@ -61,18 +90,13 @@ async def create_product(
             )
             .returning(products_table)
         )
-        product_row = result.mappings().one()
-        product_id = int(product_row["id"])
-
-        resolved_specs = await resolve_specification_references(session, specifications)
-        for spec in resolved_specs:
-            await session.execute(
-                insert(product_specifications_table).values(
-                    product_id=product_id,
-                    specification_id=int(spec["id"]),
-                )
-            )
-
+        product = result.mappings().one()
+        await _save_product_parameter_values(
+            session,
+            product=product,
+            parameter_values=parameter_values,
+        )
+        product_id = int(product["id"])
         await session.commit()
         return await get_product(product_id)
 
@@ -91,14 +115,22 @@ async def get_product(product_id: int) -> dict[str, object]:
         if product is None:
             raise TreeError(f"Комплектующее с id={product_id} не найдено")
 
-        specs_result = await session.execute(
-            select(specifications_table)
-            .join(
-                product_specifications_table,
-                product_specifications_table.c.specification_id == specifications_table.c.id,
+        values_result = await session.execute(
+            select(
+                product_parameter_values_table,
+                parameters_table.c.code,
+                parameters_table.c.name,
+                parameters_table.c.description,
+                parameters_table.c.parameter_type,
+                parameters_table.c.unit_id,
+                parameters_table.c.enum_id,
             )
-            .where(product_specifications_table.c.product_id == product_id)
-            .order_by(specifications_table.c.id)
+            .join(
+                parameters_table,
+                parameters_table.c.id == product_parameter_values_table.c.parameter_id,
+            )
+            .where(product_parameter_values_table.c.product_id == product_id)
+            .order_by(parameters_table.c.code)
         )
         return {
             "id": int(product["id"]),
@@ -108,8 +140,9 @@ async def get_product(product_id: int) -> dict[str, object]:
             "status": str(product["status"]),
             "quantity": int(product["quantity"]),
             "description": product["description"],
-            "specifications": [
-                _row_to_spec_dict(row) for row in specs_result.mappings().all()
+            "parameter_values": [
+                _row_to_product_parameter_value_dict(row)
+                for row in values_result.mappings().all()
             ],
         }
 
@@ -121,7 +154,7 @@ async def update_product(
     price: Decimal,
     quantity: int,
     description: str | None,
-    specifications: list[dict[str, object]],
+    parameter_values: list[dict[str, object]],
 ) -> dict[str, object]:
     async with get_session_factory()() as session:
         product = await _get_product_row(session, product_id)
@@ -148,19 +181,11 @@ async def update_product(
                 description=description.strip() if description else None,
             )
         )
-        await session.execute(
-            delete(product_specifications_table).where(
-                product_specifications_table.c.product_id == product_id
-            )
+        await _save_product_parameter_values(
+            session,
+            product=product,
+            parameter_values=parameter_values,
         )
-        resolved_specs = await resolve_specification_references(session, specifications)
-        for spec in resolved_specs:
-            await session.execute(
-                insert(product_specifications_table).values(
-                    product_id=product_id,
-                    specification_id=int(spec["id"]),
-                )
-            )
         await session.commit()
         return await get_product(product_id)
 

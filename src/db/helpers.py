@@ -13,7 +13,6 @@ from src.db.schema import (
     parameters_table,
     product_parameter_values_table,
     products_table,
-    specifications_table,
 )
 
 
@@ -25,22 +24,6 @@ def _row_to_category_dict(row) -> dict[str, object]:
         "code": str(row.code),
         "sort_order": int(row.sort_order),
         "quantity_unit_id": int(row.quantity_unit_id) if row.quantity_unit_id is not None else None,
-    }
-
-
-def _row_to_spec_dict(row) -> dict[str, object]:
-    return {
-        "id": int(row.id),
-        "name": str(row.name),
-        "value": str(row.value) if row.value is not None else None,
-        "enum_value_id": int(row.enum_value_id) if row.enum_value_id is not None else None,
-        "unit_id": int(row.unit_id) if row.unit_id is not None else None,
-        "custom_unit_full_name": (
-            str(row.custom_unit_full_name) if row.custom_unit_full_name is not None else None
-        ),
-        "custom_unit_short_name": (
-            str(row.custom_unit_short_name) if row.custom_unit_short_name is not None else None
-        ),
     }
 
 
@@ -156,12 +139,6 @@ async def _get_product_row(session: AsyncSession, product_id: int):
     )
     return result.mappings().first()
 
-
-async def _get_specification_row(session: AsyncSession, specification_id: int):
-    result = await session.execute(
-        select(specifications_table).where(specifications_table.c.id == specification_id)
-    )
-    return result.mappings().first()
 
 
 async def _get_measurement_unit_row(session: AsyncSession, unit_id: int):

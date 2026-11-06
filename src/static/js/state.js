@@ -79,7 +79,6 @@ export const els = {
   categoryCancelButton: document.querySelector("#categoryCancelButton"),
   productCancelButton: document.querySelector("#productCancelButton"),
   specRows: document.querySelector("#specRows"),
-  addSpecButton: document.querySelector("#addSpecButton"),
   enumValueEnumSelect: document.querySelector("#enumValueEnumSelect"),
   enumItemTypeSelect: document.querySelector("#enumItemTypeSelect"),
   enumValueTextWrap: document.querySelector("#enumValueTextWrap"),
@@ -90,6 +89,8 @@ export const els = {
   parameterTypeSelect: document.querySelector("#parameterTypeSelect"),
   parameterEnumWrap: document.querySelector("#parameterEnumWrap"),
   parameterEnumSelect: document.querySelector("#parameterEnumSelect"),
+  parameterUnitWrap: document.querySelector("#parameterUnitWrap"),
+  parameterUnitSelect: document.querySelector("#parameterUnitSelect"),
   categoryParametersList: document.querySelector("#categoryParametersList"),
 };
 

@@ -22,7 +22,7 @@ async def get_database_info() -> DatabaseInfoResponse:
         root_category_id=summary["root_category_id"],
         categories_count=summary["categories_count"],
         products_count=summary["products_count"],
-        specifications_count=summary["specifications_count"],
+        parameter_values_count=summary["parameter_values_count"],
     )
 
 

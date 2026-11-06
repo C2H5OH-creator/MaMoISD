@@ -17,7 +17,7 @@ class DatabaseInfoResponse(BaseModel):
     root_category_id: int
     categories_count: int
     products_count: int
-    specifications_count: int
+    parameter_values_count: int
 
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False)]

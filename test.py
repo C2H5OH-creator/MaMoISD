@@ -201,7 +201,6 @@ def get_or_create_product(
     price: float,
     quantity: int,
     description: str | None = None,
-    specifications: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     products = get_list("/products")
 
@@ -219,7 +218,7 @@ def get_or_create_product(
             "price": price,
             "quantity": quantity,
             "description": description,
-            "specifications": specifications or [],
+            "parameter_values": [],
         },
     )
     print(f"[CREATE] product {name} -> id={created['id']}")
@@ -383,11 +382,6 @@ def main():
         price=25990.00,
         quantity=12,
         description="6 ядер, 12 потоков, архитектура Zen 4",
-        specifications=[
-            {"name": "Количество ядер", "value": "6"},
-            {"name": "Количество потоков", "value": "12"},
-            {"name": "Сокет", "enum_value_id": am5["id"]},
-        ],
     )
 
     intel_13600k = get_or_create_product(
@@ -396,11 +390,6 @@ def main():
         price=31990.00,
         quantity=8,
         description="14 ядер, 20 потоков, Raptor Lake",
-        specifications=[
-            {"name": "Количество ядер", "value": "14"},
-            {"name": "Количество потоков", "value": "20"},
-            {"name": "Сокет", "enum_value_id": lga1700["id"]},
-        ],
     )
 
     rtx_4070 = get_or_create_product(
@@ -409,10 +398,6 @@ def main():
         price=67990.00,
         quantity=5,
         description="Видеокарта среднего-высокого класса",
-        specifications=[
-            {"name": "CUDA-ядер", "value": "5888"},
-            {"name": "Шина памяти", "value": "192-bit"},
-        ],
     )
 
     rx_7800_xt = get_or_create_product(
@@ -421,10 +406,6 @@ def main():
         price=59990.00,
         quantity=6,
         description="Видеокарта на архитектуре RDNA 3",
-        specifications=[
-            {"name": "Потоковых процессоров", "value": "3840"},
-            {"name": "Шина памяти", "value": "256-bit"},
-        ],
     )
 
     # 8. Product parameter values

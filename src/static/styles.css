@@ -780,7 +780,7 @@ textarea:focus {
 
 .spec-row {
   display: grid;
-  grid-template-columns: minmax(120px, 0.9fr) minmax(120px, 0.7fr) minmax(130px, 1fr) minmax(90px, auto);
+  grid-template-columns: minmax(180px, 1fr) minmax(160px, 1fr);
   gap: 8px;
   align-items: center;
 }

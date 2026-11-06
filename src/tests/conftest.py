@@ -65,6 +65,10 @@ async def _truncate_database() -> None:
             RESTART IDENTITY CASCADE
             """
         )
+        await connection.execute(
+            "INSERT INTO categories (name, parent_id) VALUES ($1, NULL)",
+            "Комплектующие ПК и серверов",
+        )
     finally:
         await connection.close()
 
@@ -77,7 +81,16 @@ def _login_headers(client: TestClient, credentials: dict[str, str]) -> dict[str,
 
 
 @pytest.fixture(scope="session")
-def app_client() -> Iterator[TestClient]:
+def migrated_database() -> None:
+    from alembic import command
+
+    from src.db.migrations import get_alembic_config
+
+    command.upgrade(get_alembic_config(), "head")
+
+
+@pytest.fixture(scope="session")
+def app_client(migrated_database: None) -> Iterator[TestClient]:
     from src.main import app
 
     with TestClient(app) as client:
@@ -107,11 +120,8 @@ def user_headers(app_client: TestClient) -> dict[str, str]:
 @pytest.fixture(autouse=True)
 def clean_database(
     app_client: TestClient,
-    admin_headers: dict[str, str],
 ) -> Iterator[None]:
     asyncio.run(_truncate_database())
-    response = app_client.post("/database/tables/create", headers=admin_headers)
-    assert response.status_code == 200, response.text
     yield
 
 

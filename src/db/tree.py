@@ -1,6 +1,6 @@
 from sqlalchemy import func, select
 
-from src.db.bootstrap import ensure_root_category
+from src.db.root import get_root_category_id
 from src.db.engine import get_session_factory
 from src.db.helpers import _decimal_to_float
 from src.db.schema import (
@@ -16,8 +16,7 @@ async def get_database_summary() -> dict[str, object]:
         categories_count = await session.scalar(select(func.count()).select_from(categories_table))
         products_count = await session.scalar(select(func.count()).select_from(products_table))
         specs_count = await session.scalar(select(func.count()).select_from(specifications_table))
-        root_id = await ensure_root_category(session)
-        await session.commit()
+        root_id = await get_root_category_id(session)
         return {
             "root_category_id": root_id,
             "categories_count": int(categories_count or 0),
@@ -28,7 +27,7 @@ async def get_database_summary() -> dict[str, object]:
 
 async def get_tree() -> dict[str, object]:
     async with get_session_factory()() as session:
-        root_id = await ensure_root_category(session)
+        root_id = await get_root_category_id(session)
 
         categories_result = await session.execute(
             select(categories_table).order_by(categories_table.c.id)
@@ -53,7 +52,6 @@ async def get_tree() -> dict[str, object]:
             )
             .order_by(product_specifications_table.c.product_id, specifications_table.c.id)
         )
-        await session.commit()
 
     categories = categories_result.mappings().all()
     products = products_result.mappings().all()

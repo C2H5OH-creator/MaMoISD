@@ -1,18 +1,32 @@
+x-application: &application
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: mispris-api:local
+  environment:
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: VeryStrongP@sswOrd!#13
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: LNS
+
 services:
+  migrate:
+    <<: *application
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *application
     container_name: mispris-api
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: VeryStrongP@sswOrd!#13
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: LNS
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     restart: unless-stopped

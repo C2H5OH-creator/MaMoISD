@@ -1,7 +1,7 @@
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.db.bootstrap import ensure_root_category
+from src.db.root import get_root_category_id
 from src.db.engine import get_session_factory
 from src.db.errors import TreeError
 from src.db.helpers import _get_category_row, _row_to_category_dict
@@ -42,7 +42,7 @@ async def get_category(category_id: int) -> dict[str, object]:
 
 async def create_category(name: str, parent_id: int | None = None) -> dict[str, object]:
     async with get_session_factory()() as session:
-        root_id = await ensure_root_category(session)
+        root_id = await get_root_category_id(session)
         resolved_parent_id = parent_id if parent_id is not None else root_id
 
         parent = await _get_category_row(session, resolved_parent_id)

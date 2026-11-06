@@ -159,9 +159,13 @@ erDiagram
 
 ### Через Docker
 
+Для новой БД:
+
 ```bash
 docker compose up --build
 ```
+
+Сервис `migrate` применяет Alembic-миграции после готовности PostgreSQL; API запускается после успешной миграции. Сам API схему не изменяет. Для существующей БД без истории Alembic сначала выполните проверяемое подключение по [инструкции](docs/migrations.md#существующая-бд-без-истории-alembic); обычный запуск не будет автоматически менять её структуру.
 
 После запуска будут доступны:
 
@@ -171,7 +175,7 @@ docker compose up --build
 
 ### Локально
 
-Нужен PostgreSQL с параметрами из `local_settings.py`.
+Нужна предварительно созданная PostgreSQL-база. Подключение задаётся через `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB` либо `local_settings.py`, созданный из шаблона. При полностью заданном окружении локальный файл не нужен и в Docker-образ не копируется.
 
 Установка зависимостей:
 
@@ -179,11 +183,14 @@ docker compose up --build
 pip install -r requirements.txt
 ```
 
-Запуск:
+Обновление схемы и запуск:
 
 ```bash
+alembic upgrade head
 uvicorn src.main:app --reload
 ```
+
+Миграции, первый переход существующей БД и правила изменения схемы: [docs/migrations.md](docs/migrations.md).
 
 ## Проверки и подготовка к лабораторной №5
 
@@ -205,7 +212,7 @@ docker compose -f docker-compose.test.yml down
 
 - `GET /info/ping` — проверка доступности API
 - `GET /database/info` — краткая информация о БД
-- `POST /database/tables/create` — явное создание таблиц и подготовка корня
+- Создание таблиц через HTTP удалено; используйте `alembic upgrade head` перед запуском API.
 
 ### Категории
 

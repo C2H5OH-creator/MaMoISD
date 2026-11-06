@@ -1,0 +1,35 @@
+{
+  "categories": {},
+  "category_parameters": {
+    "ck_category_parameters_is_inherited_bool": "is_inherited = ANY (ARRAY[0, 1])",
+    "ck_category_parameters_is_required_bool": "is_required = ANY (ARRAY[0, 1])",
+    "ck_category_parameters_min_le_max": "min_value IS NULL OR max_value IS NULL OR min_value <= max_value",
+    "ck_category_parameters_priority_non_negative": "priority >= 0"
+  },
+  "enumeration_values": {
+    "ck_enumeration_values_item_type": "item_type::text = ANY (ARRAY['value'::character varying, 'enum'::character varying]::text[])",
+    "ck_enumeration_values_not_self_child": "child_enum_id IS NULL OR enum_id <> child_enum_id",
+    "ck_enumeration_values_payload_by_type": "item_type::text = 'value'::text AND value IS NOT NULL AND child_enum_id IS NULL OR item_type::text = 'enum'::text AND value IS NULL AND child_enum_id IS NOT NULL",
+    "ck_enumeration_values_priority_non_negative": "priority >= 0"
+  },
+  "enumerations": {},
+  "measurement_units": {},
+  "parameters": {
+    "ck_parameters_type": "parameter_type::text = ANY (ARRAY['integer'::character varying, 'real'::character varying, 'string'::character varying, 'datetime'::character varying, 'enum'::character varying]::text[])",
+    "ck_parameters_type_references": "parameter_type::text = 'enum'::text AND enum_id IS NOT NULL AND unit_id IS NULL OR (parameter_type::text = ANY (ARRAY['integer'::character varying, 'real'::character varying]::text[])) AND enum_id IS NULL OR (parameter_type::text = ANY (ARRAY['string'::character varying, 'datetime'::character varying]::text[])) AND enum_id IS NULL AND unit_id IS NULL"
+  },
+  "product_parameter_values": {
+    "ck_product_parameter_values_exactly_one_value": "((val_real IS NOT NULL)::integer + (val_int IS NOT NULL)::integer + (val_str IS NOT NULL)::integer + (val_datetime IS NOT NULL)::integer + (enum_value_id IS NOT NULL)::integer) = 1"
+  },
+  "product_specifications": {},
+  "products": {
+    "ck_products_price_non_negative": "price >= 0::numeric",
+    "ck_products_quantity_non_negative": "quantity >= 0"
+  },
+  "specifications": {
+    "ck_specifications_custom_unit_complete": "custom_unit_full_name IS NULL AND custom_unit_short_name IS NULL OR custom_unit_full_name IS NOT NULL AND custom_unit_short_name IS NOT NULL",
+    "ck_specifications_enum_value_without_unit": "enum_value_id IS NULL OR unit_id IS NULL AND custom_unit_full_name IS NULL AND custom_unit_short_name IS NULL",
+    "ck_specifications_unit_id_xor_custom_unit": "unit_id IS NULL OR custom_unit_full_name IS NULL AND custom_unit_short_name IS NULL",
+    "ck_specifications_value_xor_enum_value_id": "value IS NOT NULL AND enum_value_id IS NULL OR value IS NULL AND enum_value_id IS NOT NULL"
+  }
+}

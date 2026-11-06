@@ -1,8 +1,6 @@
-import asyncio
 import os
-from urllib.parse import quote_plus
 
-import asyncpg
+from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -29,11 +27,14 @@ def get_postgres_creds() -> dict[str, str]:
 def build_database_url(database: str | None = None) -> str:
     creds = get_postgres_creds()
     db_name = database or creds["database"]
-    return (
-        "postgresql+asyncpg://"
-        f"{creds['user']}:{quote_plus(creds['password'])}"
-        f"@{creds['host']}:{creds['port']}/{db_name}"
-    )
+    return URL.create(
+        "postgresql+asyncpg",
+        username=creds["user"],
+        password=creds["password"],
+        host=creds["host"],
+        port=int(creds["port"]),
+        database=db_name,
+    ).render_as_string(hide_password=False)
 
 
 def get_engine() -> AsyncEngine:
@@ -55,40 +56,6 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
             expire_on_commit=False,
         )
     return _session_factory
-
-
-async def create_global_database() -> None:
-    creds = get_postgres_creds()
-    db_name = creds["database"]
-    conn = None
-
-    for attempt in range(10):
-        try:
-            conn = await asyncpg.connect(
-                user=creds["user"],
-                password=creds["password"],
-                host=creds["host"],
-                port=int(creds["port"]),
-                database="postgres",
-            )
-            break
-        except Exception:
-            if attempt == 9:
-                raise
-            await asyncio.sleep(2)
-
-    if conn is None:
-        raise RuntimeError("Failed to connect to PostgreSQL")
-
-    try:
-        exists = await conn.fetchval(
-            "SELECT 1 FROM pg_database WHERE datname = $1",
-            db_name,
-        )
-        if not exists:
-            await conn.execute(f'CREATE DATABASE "{db_name.replace(chr(34), chr(34) * 2)}"')
-    finally:
-        await conn.close()
 
 
 async def close_engine() -> None:

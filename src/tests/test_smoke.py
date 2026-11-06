@@ -42,16 +42,19 @@ def test_database_info_reports_empty_test_database(
     assert payload["specifications_count"] == 0
 
 
-def test_repeated_schema_initialization_preserves_data(
+def test_repeated_migration_preserves_data(
     app_client: TestClient,
     admin_headers: dict[str, str],
     api,
     root_category: dict[str, Any],
 ) -> None:
+    from alembic import command
+
+    from src.db.migrations import get_alembic_config
+
     category = api.create_category("Процессоры")
 
-    response = app_client.post("/database/tables/create", headers=admin_headers)
-    assert response.status_code == 200, response.text
+    command.upgrade(get_alembic_config(), "head")
 
     category_response = app_client.get(f"/database/categories/{category['id']}")
     assert category_response.status_code == 200, category_response.text
@@ -63,3 +66,12 @@ def test_repeated_schema_initialization_preserves_data(
     assert len(categories) == 2
     roots = [item for item in categories if item["parent_id"] is None]
     assert [item["id"] for item in roots] == [root_category["id"]]
+
+
+def test_schema_creation_endpoint_is_removed(
+    app_client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    response = app_client.post("/database/tables/create", headers=admin_headers)
+    assert response.status_code == 404, response.text
+    assert "/database/tables/create" not in app_client.get("/openapi.json").json()["paths"]

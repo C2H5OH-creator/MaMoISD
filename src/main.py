@@ -6,7 +6,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api import api_router
-from src.db.database import close_engine, create_global_database, create_tables
+from src.db.engine import close_engine
+from src.db.migrations import check_database_ready
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -14,9 +15,8 @@ STATIC_DIR = BASE_DIR / "static"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    await create_global_database()
-    await create_tables()
     try:
+        await check_database_ready()
         yield
     finally:
         await close_engine()

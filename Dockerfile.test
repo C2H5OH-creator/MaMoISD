@@ -8,8 +8,8 @@ ENV PYTHONUNBUFFERED=1
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install --no-cache-dir -r requirements-dev.txt
 
-COPY settings.py pytest.ini ./
-COPY local_settings_template.py ./local_settings.py
+COPY settings.py local_settings_template.py pytest.ini alembic.ini ./
+COPY migrations ./migrations
 COPY src ./src
 
 CMD ["pytest", "-q", "-p", "no:cacheprovider", "src/tests"]

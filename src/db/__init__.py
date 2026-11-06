@@ -1,11 +1,4 @@
-from src.db.bootstrap import (
-    ROOT_CATEGORY_NAME,
-    create_tables,
-    ensure_root_category,
-    migrate_legacy_specifications,
-    prepare_enumerations_schema,
-    prepare_specifications_schema,
-)
+from src.db.root import ROOT_CATEGORY_NAME
 from src.db.categories import (
     create_category,
     delete_category,
@@ -24,7 +17,6 @@ from src.db.category_parameters import (
 from src.db.engine import (
     build_database_url,
     close_engine,
-    create_global_database,
     get_engine,
     get_postgres_creds,
     get_session_factory,
@@ -101,11 +93,9 @@ __all__ = [
     "create_category",
     "create_enumeration",
     "create_enumeration_value",
-    "create_global_database",
     "create_measurement_unit",
     "create_parameter",
     "create_product",
-    "create_tables",
     "delete_category",
     "delete_enumeration",
     "delete_enumeration_value",
@@ -113,7 +103,6 @@ __all__ = [
     "delete_parameter",
     "delete_product",
     "delete_product_parameter_value",
-    "ensure_root_category",
     "enumeration_values_table",
     "enumerations_table",
     "filter_products_by_parameters",
@@ -140,12 +129,9 @@ __all__ = [
     "list_specifications",
     "measurement_units_table",
     "metadata",
-    "migrate_legacy_specifications",
     "move_category",
     "move_product",
     "parameters_table",
-    "prepare_enumerations_schema",
-    "prepare_specifications_schema",
     "product_parameter_values_table",
     "product_specifications_table",
     "products_table",

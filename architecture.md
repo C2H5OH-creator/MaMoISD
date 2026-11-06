@@ -15,23 +15,24 @@ REST API классификатора комплектующих ПК и сер�
                 │ вызов функций, возвращающих dict
                 ▼
         src/db/              — сущностные модули бизнес-логики
-                             — schema.py, engine.py и bootstrap.py
+                             — schema.py, engine.py, migrations.py и root.py
                 │ asyncpg
                 ▼
         PostgreSQL
 ```
 
-Точка входа — `src/main.py`. В `lifespan` при старте последовательно выполняются:
+Точка входа — `src/main.py`. Схема обновляется до запуска API командой `alembic upgrade head`. В Compose это отдельный сервис `migrate`, от успешного завершения которого зависит `api`. В `lifespan` выполняются:
 
-1. `create_global_database()` — подключается голым `asyncpg` к системной БД `postgres` и создаёт рабочую БД, если её нет (до 10 попыток с паузой 2 с — ожидание поднятия контейнера);
-2. `create_tables()` — `metadata.create_all` + `ensure_root_category()` (создаёт корень «Комплектующие ПК и серверов» и переподвешивает под него старые верхнеуровневые категории) + самописные DDL-патчи `prepare_enumerations_schema()` / `prepare_specifications_schema()` + `migrate_legacy_specifications()`;
-3. при остановке — `close_engine()`.
+1. `check_database_ready()` — чтение текущих ревизий Alembic и проверка единственного корня;
+2. при остановке или ошибке проверки — `close_engine()`.
+
+API не создаёт БД, таблицы или корень и не исправляет данные при чтении. При несовпадении ревизий запуск прекращается с инструкцией. `POST /database/tables/create` удалён. Подключение существующей схемы к ревизии `0001` выполняется только явно, после строгой проверки; старые несовместимые схемы отклоняются. Подробности: [docs/migrations.md](docs/migrations.md).
 
 ## Конфигурация
 
-- Креды PostgreSQL берутся из env `POSTGRES_USER/PASSWORD/HOST/PORT/DB` с фолбэком на `settings.POSTGRES_CREDS` (`settings.py` — это `from local_settings import *`; шаблон — `local_settings_template.py`).
+- Креды PostgreSQL берутся из env `POSTGRES_USER/PASSWORD/HOST/PORT/DB` с фолбэком на `settings.POSTGRES_CREDS`: необязательный `local_settings.py`, иначе пустой `local_settings_template.py`.
 - Пользователи auth — только env: `ADMIN_USERNAME/ADMIN_PASSWORD`, `USER_USERNAME/USER_PASSWORD`, секрет `AUTH_SECRET`, TTL `AUTH_TOKEN_TTL_SECONDS` (8 ч по умолчанию). **По умолчанию admin/admin и user/user — для прода обязательно переопределить.**
-- В docker-compose env пробрасываются из `docker-compose.yml`; Dockerfile копирует `local_settings.py` внутрь образа (файл должен существовать при сборке).
+- В Compose подключение одинаково задано для API и сервиса миграций. Dockerfile копирует шаблон и файлы Alembic; локальные секреты исключены из контекста сборки.
 
 ## Слой БД (`src/db/`)
 
@@ -39,10 +40,11 @@ REST API классификатора комплектующих ПК и сер�
 
 ### Подключение и инфраструктура
 
-- `engine.py`: `get_postgres_creds()` / `build_database_url()` формируют URL `postgresql+asyncpg://...` (пароль через `quote_plus`), а ленивые синглтоны `get_engine()` (`pool_pre_ping=True`) и `get_session_factory()` (`expire_on_commit=False`) управляют подключениями. Здесь же находятся `create_global_database()` и `close_engine()`.
-- `schema.py` содержит `MetaData` и все 10 определений `Table`; `bootstrap.py` — создание таблиц, DDL-патчи, восстановление корня и перенос legacy-данных.
+- `engine.py`: `get_postgres_creds()` / `build_database_url()` формируют URL `postgresql+asyncpg://...` через `SQLAlchemy URL.create`, а ленивые синглтоны `get_engine()` (`pool_pre_ping=True`) и `get_session_factory()` (`expire_on_commit=False`) управляют подключениями. Здесь же находится `close_engine()`; создания БД нет.
+- `schema.py` содержит `MetaData` и 10 прикладных `Table`. `migrations.py` проверяет версию БД, `root.py` только читает корень. `bootstrap.py` удалён.
+- `migrations/versions/0001_initial_schema.py` содержит замороженную исходную схему и создание корня. `migrations/env.py` поддерживает asyncpg, autogenerate и offline SQL; `validation.py` и `baseline_checks.json` проверяют подключение существующей схемы. `alembic_version` — служебная таблица истории. Ревизии не зависят от меняющейся модели приложения.
 - `errors.py` определяет `TreeError`, а `helpers.py` — общие преобразования строк БД в словари и вспомогательные проверки.
-- **Каждая бизнес-функция сама открывает и коммитит свою сессию** через `get_session_factory()()`.
+- **Каждая бизнес-функция сама открывает свою сессию** через `get_session_factory()()`; записи явно коммитятся, чтения не создают и не исправляют данные.
 - ORM не используется — только Core (`Table` + `MetaData`), все функции возвращают `dict[str, object]`.
 
 ### Схема данных
@@ -60,7 +62,7 @@ REST API классификатора комплектующих ПК и сер�
 | `enumerations` | Классификаторы | `UNIQUE(name)` |
 | `enumeration_values` | Элементы классификаторов | `item_type ∈ {value, enum}` — значение или ссылка на вложенное перечисление `child_enum_id`; CHECK «ровно один payload», запрет self-child |
 
-Индексов, кроме PK/UNIQUE, нет — включая FK-колонки (`products.category_id`, `product_parameter_values.product_id` и т.д.), по которым постоянно идут выборки.
+Дополнительных индексов, кроме PK/UNIQUE, нет. Часть выборок по FK уже покрыта ведущими колонками составных UNIQUE; остальные индексы будут подбираться под SQL-поиск.
 
 ### Ключевая бизнес-логика
 
@@ -106,7 +108,7 @@ REST API классификатора комплектующих ПК и сер�
 
 `src/tests/` содержит контрактные тесты на `pytest` и `TestClient` с настоящим PostgreSQL. Они проверяют auth, дерево категорий, товары и канонические спецификации, типизированные параметры и наследование, перечисления и поиск. Перед каждым тестом очищается отдельная БД `mispris_test`; рабочая `LNS` не используется. Архитектура и команда запуска описаны в `src/tests/README.md`, зависимости — в `requirements-dev.txt`.
 
-Для изолированных проверок добавлены `Dockerfile.test` и самостоятельный `docker-compose.test.yml`: Python 3.12, PostgreSQL 16, отдельная сеть, база в `tmpfs`, без публикации портов и рабочего тома. Тестовый образ получает шаблон `local_settings.py`, а подключение задаётся тестовыми переменными окружения. `.dockerignore` исключает Git, локальное виртуальное окружение, кэши и учебные документы из контекста сборки. Состояние перед переходом на Alembic и целевые правила копирования описаны в [docs/refactoring-baseline.md](docs/refactoring-baseline.md); план — в [TODO.md](TODO.md). Целевые правила ещё не заменяют текущее автоматическое распространение назначений.
+Для изолированных проверок добавлены `Dockerfile.test` и самостоятельный `docker-compose.test.yml`: Python 3.12, PostgreSQL 16, отдельная сеть, база в `tmpfs`, без публикации портов и рабочего тома. Тестовый образ получает шаблон настроек и миграции, а подключение задаётся тестовыми переменными окружения. `.dockerignore` исключает Git, локальное виртуальное окружение, секреты, кэши и учебные документы из контекста сборки. Session-фикстура обновляет БД через Alembic; тесты миграций используют отдельные временные БД и проверяют также отказ без исправлений и работу API в read-only транзакциях. Состояние до Alembic и целевые правила копирования описаны в [docs/refactoring-baseline.md](docs/refactoring-baseline.md); план — в [TODO.md](TODO.md). Целевые правила ещё не заменяют текущее автоматическое распространение назначений.
 
 `test.py` — не автотесты, а seed-скрипт на `requests` с идемпотентными `get_or_create_*` (заполняет единицы, перечисления, категории, параметры, 4 товара). Замечания:
 
@@ -115,9 +117,9 @@ REST API классификатора комплектующих ПК и сер�
 
 ## Как поддерживать
 
-1. **Локальный запуск:** `cp local_settings_template.py local_settings.py`, заполнить креды, `pip install -r requirements.txt`, `uvicorn src.main:app --reload`. Через Docker: `docker compose up --build` (БД `LNS`, Postgres 16, healthcheck перед стартом API).
+1. **Локальный запуск:** создать БД, настроить `POSTGRES_*` или `local_settings.py`, `pip install -r requirements.txt`, `alembic upgrade head`, `uvicorn src.main:app --reload`. Через Docker: `docker compose up --build` (PostgreSQL → миграции → API). Для существующей БД без истории предварительно выполнить проверяемое подключение по инструкции миграций.
 2. **Добавление эндпоинта** идёт по существующему конвейеру: модель в сущностном модуле `src/api/schemas/` → функция в сущностном модуле `src/db/` (открывает сессию, бросает `TreeError` с понятным текстом) → эндпоинт в `src/api/routes/` → при необходимости форма в подходящем модуле `src/static/js/`. Публичные имена схем и db-функций реэкспортируются через соответствующие `__init__.py`; пишущие маршруты защищаются `require_admin`.
-3. **Изменение схемы БД** сейчас требует трёх мест: определение `Table` в `src/db/schema.py`, самописный DDL-патч в `src/db/bootstrap.py` (он выполняется при каждом старте), при необходимости — data-fix (как `ensure_root_category`/`migrate_legacy_specifications`). Новые патчи пишите идемпотентными (`IF EXISTS`/`IF NOT EXISTS`).
+3. **Изменение схемы БД:** определение `Table` в `src/db/schema.py` и новая ревизия Alembic с необходимым переносом данных. Проверить миграцию на чистой и существующей БД; автогенерация требует ручной проверки. Старые ревизии не переписывать вслед за моделью.
 4. **Тексты ошибок** в `TreeError` — часть контракта: от слова «не найден» зависит, вернётся 404 или 400. Переименовывая сообщения, проверяйте `_raise_tree_error()` в `src/api/errors.py`.
 5. **Перед продом:** переопределить `ADMIN_PASSWORD`, `USER_PASSWORD`, `AUTH_SECRET`; пароль БД в `docker-compose.yml` не коммитить в открытом виде.
 
@@ -125,7 +127,7 @@ REST API классификатора комплектующих ПК и сер�
 
 Файловое разбиение и базовый набор контрактных тестов уже выполнены. Оставшиеся изменения в порядке убывания выгоды:
 
-1. **Завести Alembic.** Сейчас схема описана дважды (`schema.py` + DDL-патчи в `bootstrap.py`) и может разъехаться; патчи раздуваются при каждом изменении. Первый шаг — сгенерировать baseline-миграцию из текущей схемы и удалить `prepare_*_schema` после проверки обновления legacy-баз.
+1. **Alembic внедрён.** Исходная ревизия фиксирует текущую схему. Более старые варианты БД требуют отдельного маршрута переноса; автоматический ремонт при запуске удалён.
 2. **Типизированные исключения.** Заменить `TreeError` + эвристику по подстроке на иерархию (`NotFoundError`, `ConflictError`, `ValidationError`) и маппить по типу в одном exception handler'е FastAPI. Это снимет хрупкость `_raise_tree_error` и пункт 4 из «как поддерживать».
 3. **Спустить фильтрацию в SQL.** `filter_products_by_parameters()` в `src/db/product_search.py` фильтрует в памяти, `list_products_by_category_with_parameters()` делает N+1 (`get_product` + `list_product_parameter_values` на товар, каждый — со своей сессией). Фильтры можно выразить через `EXISTS` по `product_parameter_values`; заодно фронтенд сможет использовать серверный поиск вместо клиентской фильтрации полного списка.
 4. **Пагинация** на всех list-эндпоинтах и `/tree` (`limit/offset` или cursor) — сейчас всё отдаётся целиком.

@@ -53,10 +53,8 @@ async def _truncate_database() -> None:
         await connection.execute(
             """
             TRUNCATE TABLE
-                product_specifications,
                 product_parameter_values,
                 category_parameters,
-                specifications,
                 products,
                 parameters,
                 measurement_units,

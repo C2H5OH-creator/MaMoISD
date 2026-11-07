@@ -124,6 +124,15 @@ def test_datetime_timezone_is_not_silently_dropped():
     assert plan_specification_transfer(snapshot)["ready"]
 
 
+@pytest.mark.parametrize("fraction,ready", [("1234567", False), ("1234560", True)])
+def test_datetime_fraction_is_not_silently_truncated(fraction, ready):
+    snapshot = _snapshot_data(
+        specs=[_spec(value=f"2026-11-06T12:30:00.{fraction}")],
+        parameters=[_parameter(kind="datetime")],
+    )
+    assert plan_specification_transfer(snapshot)["ready"] is ready
+
+
 def test_custom_units_are_compared_case_sensitively_for_short_names():
     snapshot = _snapshot_data(specs=[_spec(custom_unit_full_name="милливатт", custom_unit_short_name="мВт", normalized_unit_full_name="милливатт", normalized_unit_short_name="мВт")])
     snapshot["measurement_units"] = [{"id": 1, "normalized_full_name": "мегаватт", "normalized_short_name": "МВт"}]
@@ -142,7 +151,7 @@ def test_two_custom_units_with_same_short_name_cannot_be_created():
 
 def test_database_audit_and_cli_do_not_modify_data(migration_database):
     database, config = migration_database
-    command.upgrade(config, "0003")
+    command.upgrade(config, "0004")
     for statement in [
         "INSERT INTO products(name,category_id,price,quantity) VALUES ('Товар',1,1,0)",
         "INSERT INTO specifications(name,value) VALUES ('Цвет','чёрный')",
@@ -164,7 +173,7 @@ def test_database_audit_and_cli_do_not_modify_data(migration_database):
 
 def test_read_only_transaction_is_enforced_by_postgres(migration_database):
     database, config = migration_database
-    command.upgrade(config, "0003")
+    command.upgrade(config, "0004")
     before = _snapshot(database)
 
     async def run():
@@ -187,12 +196,13 @@ def test_read_only_transaction_is_enforced_by_postgres(migration_database):
     assert _snapshot(database) == before
 
 
-def test_audit_rejects_other_schema_revision(migration_database):
+@pytest.mark.parametrize("revision", ["0002", "0005"])
+def test_audit_rejects_other_schema_revision(migration_database, revision):
     database, config = migration_database
-    command.upgrade(config, "0002")
+    command.upgrade(config, revision)
     before = _snapshot(database)
     result = subprocess.run([sys.executable, "-m", "src.db.audit_specifications"], env={**os.environ, "POSTGRES_DB": database}, capture_output=True, text=True, timeout=15)
     assert result.returncode == 1
-    assert "0003" in result.stderr
+    assert "0003 или 0004" in result.stderr
     assert result.stdout == ""
     assert _snapshot(database) == before

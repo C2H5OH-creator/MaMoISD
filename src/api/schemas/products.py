@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.api.schemas.common import Money
 from src.api.schemas.product_parameters import (
@@ -32,6 +32,8 @@ class ProductPageResponse(BaseModel):
 
 
 class ProductBaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=255, examples=["AMD Ryzen 7 5700X"])
     price: Money = Field(examples=["14990.00"])
     quantity: int = Field(ge=0, examples=[7])

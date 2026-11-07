@@ -1,6 +1,7 @@
 """План переноса старых характеристик. Ничего не записывает в БД."""
 
 from collections import defaultdict
+import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -72,6 +73,8 @@ def _convert(spec: dict, target: dict, enum_values: list[dict]) -> dict:
     if kind == "string":
         return {"val_str": raw}
     if kind == "datetime":
+        if any(any(digit != "0" for digit in fraction[6:]) for fraction in re.findall(r"[.,](\d+)", raw)):
+            raise ValueError("Для переноса даты потребуется потеря точности после микросекунд")
         try:
             value = datetime.fromisoformat(raw)
         except ValueError as error:
@@ -82,7 +85,9 @@ def _convert(spec: dict, target: dict, enum_values: list[dict]) -> dict:
     raise ValueError("Неизвестный тип параметра")
 
 
-def plan_specification_transfer(snapshot: dict[str, list[dict]]) -> dict[str, Any]:
+def plan_specification_transfer(
+    snapshot: dict[str, list[dict]], *, revision: str = "0003"
+) -> dict[str, Any]:
     """Консервативный план: неоднозначность блокирует перенос, значения не угадываются.
 
     Поля normalized_* приходят из PostgreSQL lower/btrim, а не Python casefold:
@@ -196,7 +201,7 @@ def plan_specification_transfer(snapshot: dict[str, list[dict]]) -> dict[str, An
         group["assignments_to_create"] = sorted(needed)
 
     return {
-        "revision": "0003", "ready": not issues,
+        "revision": revision, "ready": not issues,
         "summary": {"specifications": len(specs), "links": len(snapshot["product_specifications"]), "groups": len(groups), "blockers": len(issues)},
         "groups": groups, "issues": issues,
     }

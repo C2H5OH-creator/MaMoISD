@@ -61,7 +61,7 @@ function renderProductParameterRows(assignments, parameterValues) {
         <span>${escapeHtml(parameter.name)} (${escapeHtml(parameter.code)})${requiredText}</span>
         ${parameter.parameter_type === "enum"
           ? '<select name="parameter_value"><option value="">Не задано</option></select>'
-          : `<input name="parameter_value" type="${parameter.parameter_type === "datetime" ? "datetime-local" : parameter.parameter_type === "string" ? "text" : "number"}" ${parameter.parameter_type === "integer" ? 'step="1"' : parameter.parameter_type === "real" ? 'step="any"' : ""} ${parameter.parameter_type === "string" ? 'maxlength="1000"' : ""} />`}
+          : `<input name="parameter_value" type="${parameter.parameter_type === "datetime" ? "datetime-local" : parameter.parameter_type === "string" ? "text" : "number"}" ${parameter.parameter_type === "integer" ? 'step="1"' : ["real", "datetime"].includes(parameter.parameter_type) ? 'step="any"' : ""} ${parameter.parameter_type === "string" ? 'maxlength="1000"' : ""} />`}
       </label>
       <small>${escapeHtml(`${parameter.parameter_type}${unitText}${boundsText}`)}</small>
     `;
@@ -71,8 +71,14 @@ function renderProductParameterRows(assignments, parameterValues) {
       fillEnumValueSelect(control, currentValue ?? "", parameter.enum_id);
     } else if (currentValue !== null && currentValue !== undefined) {
       control.value = parameter.parameter_type === "datetime"
-        ? String(currentValue).slice(0, 16)
+        ? String(currentValue).slice(0, 23)
         : String(currentValue);
+      if (parameter.parameter_type === "datetime") {
+        // Поле браузера показывает миллисекунды, PostgreSQL хранит микросекунды.
+        // При редактировании остальных полей сохраняем исходную точность даты.
+        control.dataset.originalDatetime = String(currentValue);
+        control.dataset.displayedDatetime = control.value;
+      }
     }
     els.specRows.append(row);
   }
@@ -98,11 +104,14 @@ function readProductParameterValues() {
   const values = [];
   for (const row of els.specRows.querySelectorAll(".spec-row[data-parameter-id]")) {
     const control = row.querySelector('[name="parameter_value"]');
-    const rawValue = control.value.trim();
+    let rawValue = control.value.trim();
     if (!rawValue) {
       continue;
     }
     const parameterType = row.dataset.parameterType;
+    if (parameterType === "datetime" && rawValue === control.dataset.displayedDatetime) {
+      rawValue = control.dataset.originalDatetime;
+    }
     const valueField = parameterValueFields[parameterType];
     values.push({
       parameter_id: Number(row.dataset.parameterId),

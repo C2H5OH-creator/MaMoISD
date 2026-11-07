@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.db.engine import get_session_factory
 from src.db.errors import TreeError
 from src.db.helpers import _get_measurement_unit_row, _row_to_measurement_unit_dict
-from src.db.schema import categories_table, measurement_units_table, parameters_table, specifications_table
+from src.db.schema import categories_table, measurement_units_table, parameters_table
 
 
 async def _measurement_unit_exists(
@@ -123,12 +123,6 @@ async def delete_measurement_unit(unit_id: int) -> None:
         unit = await _get_measurement_unit_row(session, unit_id)
         if unit is None:
             raise TreeError(f"Нельзя удалить единицу измерения: id={unit_id} не найден")
-
-        used_specification_id = await session.scalar(
-            select(specifications_table.c.id).where(specifications_table.c.unit_id == unit_id)
-        )
-        if used_specification_id is not None:
-            raise TreeError("Нельзя удалить единицу измерения: она используется в спецификациях")
 
         used_parameter_id = await session.scalar(
             select(parameters_table.c.id).where(parameters_table.c.unit_id == unit_id)

@@ -21,8 +21,12 @@ async def audit_specifications(engine: AsyncEngine) -> dict:
         async with connection.begin():
             await connection.execute(text("SET TRANSACTION READ ONLY"))
             revisions = list((await connection.execute(text("SELECT version_num FROM alembic_version"))).scalars())
-            if revisions != ["0003"]:
-                raise RuntimeError("Аудит рассчитан на схему ревизии 0003; сначала проверьте alembic current")
+            if len(revisions) != 1 or revisions[0] not in {"0003", "0004"}:
+                raise RuntimeError(
+                    "Аудит рассчитан на схему ревизии 0003 или 0004 до переноса; "
+                    "проверьте alembic current"
+                )
+            revision = revisions[0]
             queries = {
                 "specifications": "SELECT *, lower(btrim(name)) AS normalized_name, lower(btrim(custom_unit_full_name)) AS normalized_unit_full_name, btrim(custom_unit_short_name) AS normalized_unit_short_name FROM specifications ORDER BY id",
                 "parameters": "SELECT *, lower(btrim(name)) AS normalized_name, lower(btrim(code)) AS normalized_code FROM parameters ORDER BY id",
@@ -36,7 +40,7 @@ async def audit_specifications(engine: AsyncEngine) -> dict:
             snapshot = {}
             for name, query in queries.items():
                 snapshot[name] = [dict(row) for row in (await connection.execute(text(query))).mappings()]
-            return plan_specification_transfer(snapshot)
+            return plan_specification_transfer(snapshot, revision=revision)
 
 
 def _json_value(value):

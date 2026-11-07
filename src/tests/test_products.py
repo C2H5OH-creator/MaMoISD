@@ -277,3 +277,26 @@ def test_tree_and_summary_use_parameter_values(api, root_category) -> None:
     info = api.client.get("/database/info").json()
     assert info["parameter_values_count"] == 1
     assert "specifications_count" not in info
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+def test_legacy_specifications_payload_is_rejected_without_data_loss(app_client, admin_headers, api, method):
+    category = api.create_category("Проверка старого формата")
+    parameter = api.create_parameter("legacy_guard", name="Цвет")
+    api.assign_parameter(category["id"], parameter["id"])
+    product = api.create_product(
+        category["id"], "Исходный товар",
+        parameter_values=[{"parameter_id": parameter["id"], "val_str": "чёрный"}],
+    )
+    payload = {"name": "Новый товар", "price": "10.00", "quantity": 1,
+               "specifications": [{"name": "Цвет", "value": "белый"}]}
+    path = "/database/products"
+    if method == "POST":
+        payload["category_id"] = category["id"]
+    else:
+        path += f"/{product['id']}"
+    response = app_client.request(method, path, json=payload, headers=admin_headers)
+    assert response.status_code == 422, response.text
+    saved = app_client.get(f"/database/products/{product['id']}").json()
+    assert saved["name"] == "Исходный товар"
+    assert saved["parameter_values"][0]["val_str"] == "чёрный"

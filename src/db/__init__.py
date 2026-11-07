@@ -77,9 +77,7 @@ from src.db.schema import (
     metadata,
     parameters_table,
     product_parameter_values_table,
-    product_specifications_table,
     products_table,
-    specifications_table,
 )
 from src.db.tree import get_database_summary, get_tree
 
@@ -137,11 +135,9 @@ __all__ = [
     "search_products",
     "parameters_table",
     "product_parameter_values_table",
-    "product_specifications_table",
     "products_table",
     "remove_parameter_from_category",
     "set_product_parameter_value",
-    "specifications_table",
     "update_category",
     "update_category_parameter",
     "update_enumeration",

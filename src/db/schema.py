@@ -215,67 +215,6 @@ product_parameter_values_table = Table(
     UniqueConstraint("product_id", "parameter_id", name="uq_product_parameter_values_product_parameter"),
 )
 
-specifications_table = Table(
-    "specifications",
-    metadata,
-    Column("id", Integer, primary_key=True),
-    Column("name", String(255), nullable=False),
-    Column("value", String(1000)),
-    Column(
-        "enum_value_id",
-        Integer,
-        ForeignKey(
-            "enumeration_values.id",
-            ondelete="RESTRICT",
-            name="fk_specifications_enum_value_id",
-        ),
-    ),
-    Column(
-        "unit_id",
-        Integer,
-        ForeignKey(
-            "measurement_units.id",
-            ondelete="RESTRICT",
-            name="fk_specifications_unit_id",
-        ),
-    ),
-    Column("custom_unit_full_name", String(255)),
-    Column("custom_unit_short_name", String(50)),
-    CheckConstraint(
-        "(value IS NOT NULL AND enum_value_id IS NULL) OR "
-        "(value IS NULL AND enum_value_id IS NOT NULL)",
-        name="ck_specifications_value_xor_enum_value_id",
-    ),
-    CheckConstraint(
-        "(unit_id IS NULL) OR "
-        "(custom_unit_full_name IS NULL AND custom_unit_short_name IS NULL)",
-        name="ck_specifications_unit_id_xor_custom_unit",
-    ),
-    CheckConstraint(
-        "(custom_unit_full_name IS NULL AND custom_unit_short_name IS NULL) OR "
-        "(custom_unit_full_name IS NOT NULL AND custom_unit_short_name IS NOT NULL)",
-        name="ck_specifications_custom_unit_complete",
-    ),
-    CheckConstraint(
-        "enum_value_id IS NULL OR "
-        "(unit_id IS NULL AND custom_unit_full_name IS NULL AND custom_unit_short_name IS NULL)",
-        name="ck_specifications_enum_value_without_unit",
-    ),
-)
-
-product_specifications_table = Table(
-    "product_specifications",
-    metadata,
-    Column("product_id", Integer, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True),
-    Column(
-        "specification_id",
-        Integer,
-        ForeignKey("specifications.id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-)
-
-
 # Ограничения и индексы ревизии 0003. Имена совпадают с миграцией.
 for table, name, expressions, predicate in [
     (categories_table, "uq_categories_parent_name_lower", [categories_table.c.parent_id, func.lower(func.btrim(categories_table.c.name))], None),
@@ -311,7 +250,6 @@ for table, name, expression in [
     (measurement_units_table, "ck_measurement_units_text_not_blank", "btrim(full_name) <> '' AND btrim(short_name) <> ''"),
     (category_parameters_table, "ck_category_parameters_bounds_finite", "min_value IS DISTINCT FROM 'NaN'::numeric AND max_value IS DISTINCT FROM 'NaN'::numeric"),
     (product_parameter_values_table, "ck_product_parameter_values_real_finite", "val_real IS DISTINCT FROM 'NaN'::numeric"),
-    (specifications_table, "ck_specifications_name_not_blank", "btrim(name) <> ''"),
 ]:
     table.append_constraint(CheckConstraint(expression, name=name))
 

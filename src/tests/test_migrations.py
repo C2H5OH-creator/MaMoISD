@@ -229,9 +229,154 @@ def test_product_search_indexes_upgrade_and_downgrade_preserve_data(migration_da
     assert index_names <= {row["indexname"] for row in rows}
     assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0004"
     assert _snapshot(database) == before
-    command.check(config)
 
     command.downgrade(config, "0003")
     rows = _query(database, "SELECT indexname FROM pg_indexes WHERE schemaname='public'")
     assert index_names.isdisjoint({row["indexname"] for row in rows})
     assert _snapshot(database) == before
+
+
+def test_specification_transfer_preserves_values_and_supports_downgrade(migration_database):
+    database, config = migration_database
+    command.upgrade(config, "0004")
+    statements = [
+        "INSERT INTO categories(name,parent_id,code) VALUES ('Процессоры',1,'CPU')",
+        "INSERT INTO products(name,category_id,price) VALUES ('Первый',2,10),('Второй',2,20)",
+        "INSERT INTO measurement_units(full_name,short_name) VALUES ('Гигагерц','ГГц')",
+        "INSERT INTO enumerations(name) VALUES ('Сокеты'),('Десктопные сокеты')",
+        "INSERT INTO enumeration_values(enum_id,item_type,child_enum_id) VALUES (1,'enum',2)",
+        "INSERT INTO enumeration_values(enum_id,value) VALUES (2,'AM5')",
+        "INSERT INTO parameters(code,name,parameter_type,unit_id,enum_id) VALUES "
+        "('cores','Ядра','integer',NULL,NULL),"
+        "('released','Дата выпуска','datetime',NULL,NULL),"
+        "('frequency','Частота','real',1,NULL),"
+        "('socket','Сокет','enum',NULL,1)",
+        "INSERT INTO category_parameters(category_id,parameter_id,priority,is_required,min_value,max_value) "
+        "VALUES (2,3,7,true,0,100)",
+        "INSERT INTO product_parameter_values(product_id,parameter_id,val_real) VALUES (1,3,12.5)",
+        "INSERT INTO specifications(name,value,enum_value_id,unit_id,custom_unit_full_name,custom_unit_short_name) VALUES "
+        "('Ядра','8',NULL,NULL,NULL,NULL),"
+        "('Дата выпуска','2025-01-02T03:04:05',NULL,NULL,NULL,NULL),"
+        "('Частота','12.5',NULL,1,NULL,NULL),"
+        "('Сокет',NULL,2,NULL,NULL,NULL),"
+        "('Цвет','чёрный',NULL,NULL,NULL,NULL),"
+        "('Мощность','65.5',NULL,NULL,'ватт','Вт'),"
+        "('TDP','88',NULL,NULL,'ватт','Вт')",
+        "INSERT INTO product_specifications(product_id,specification_id) VALUES "
+        "(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(2,7)",
+    ]
+    for statement in statements:
+        _query(database, statement)
+    existing_value = _query(database, "SELECT * FROM product_parameter_values")[0]
+
+    command.upgrade(config, "head")
+
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0005"
+    assert tuple(_query(database, "SELECT to_regclass('public.specifications'),to_regclass('public.product_specifications')")[0]) == (None, None)
+    values = _query(database, """
+        SELECT v.id,p.code,v.val_real,v.val_int,v.val_str,v.val_datetime,v.enum_value_id
+        FROM product_parameter_values v JOIN parameters p ON p.id=v.parameter_id
+        ORDER BY p.code,v.id
+    """)
+    by_code = {row["code"]: row for row in values}
+    assert len(values) == 7
+    assert by_code["cores"]["val_int"] == 8
+    assert by_code["released"]["val_datetime"].isoformat() == "2025-01-02T03:04:05"
+    assert by_code["frequency"]["id"] == existing_value["id"]
+    assert by_code["frequency"]["val_real"] == existing_value["val_real"]
+    assert by_code["socket"]["enum_value_id"] == 2
+    assert by_code["legacy_spec_5"]["val_str"] == "чёрный"
+    assert by_code["legacy_spec_6"]["val_real"] == 65.5
+    assert by_code["legacy_spec_7"]["val_real"] == 88
+    assert _query(database, "SELECT count(*) FROM measurement_units WHERE short_name='Вт'")[0][0] == 1
+    assignments = _query(database, """
+        SELECT c.parameter_id,c.priority,c.is_required,c.min_value,c.max_value
+        FROM category_parameters c JOIN parameters p ON p.id=c.parameter_id
+        ORDER BY p.code
+    """)
+    assert len(assignments) == 7
+    frequency_assignment = next(row for row in assignments if row["parameter_id"] == 3)
+    assert frequency_assignment["priority"] == 7 and frequency_assignment["is_required"] is True
+    assert all(
+        row["parameter_id"] == 3 or (
+            row["priority"] == 1000 and row["is_required"] is False
+            and row["min_value"] is None and row["max_value"] is None
+        ) for row in assignments
+    )
+    after = _snapshot(database)
+    command.check(config)
+
+    command.downgrade(config, "0004")
+    typed_tables = set(after) - {"specifications", "product_specifications"}
+    assert {name: rows for name, rows in _snapshot(database).items() if name in typed_tables} == {
+        name: rows for name, rows in after.items() if name in typed_tables
+    }
+    assert _query(database, "SELECT count(*) FROM specifications")[0][0] == 0
+    assert _query(database, "SELECT count(*) FROM product_specifications")[0][0] == 0
+
+    command.upgrade(config, "head")
+    assert _snapshot(database) == after
+
+
+@pytest.mark.parametrize("conflict", ["orphan", "different_value", "datetime_precision"])
+def test_specification_transfer_conflict_rolls_back_entire_migration(migration_database, conflict):
+    database, config = migration_database
+    command.upgrade(config, "0004")
+    _query(database, "INSERT INTO products(name,category_id,price) VALUES ('Товар',1,10)")
+    if conflict == "different_value":
+        for statement in [
+            "INSERT INTO parameters(code,name,parameter_type) VALUES ('frequency','Частота','real')",
+            "INSERT INTO category_parameters(category_id,parameter_id) VALUES (1,1)",
+            "INSERT INTO product_parameter_values(product_id,parameter_id,val_real) VALUES (1,1,13)",
+            "INSERT INTO specifications(name,value) VALUES ('Частота','12.5')",
+            "INSERT INTO product_specifications VALUES (1,1)",
+        ]:
+            _query(database, statement)
+    elif conflict == "datetime_precision":
+        for statement in [
+            "INSERT INTO parameters(code,name,parameter_type) VALUES ('released','Дата','datetime')",
+            "INSERT INTO specifications(name,value) VALUES ('Дата','2026-11-07T12:00:00.1234567')",
+            "INSERT INTO product_specifications VALUES (1,1)",
+        ]:
+            _query(database, statement)
+    else:
+        _query(database, "INSERT INTO specifications(name,value) VALUES ('Цвет','чёрный')")
+    before = _snapshot(database)
+
+    expected = {"different_value": "different_product_values", "orphan": "orphan_specification", "datetime_precision": "invalid_value"}[conflict]
+    with pytest.raises(CommandError, match=expected):
+        command.upgrade(config, "head")
+
+    assert _snapshot(database) == before
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0004"
+
+
+def test_specification_aliases_reuse_one_assignment_and_value(migration_database):
+    database, config = migration_database
+    command.upgrade(config, "0004")
+    for statement in [
+        "INSERT INTO products(name,category_id,price) VALUES ('Товар',1,10)",
+        "INSERT INTO parameters(code,name,parameter_type) VALUES ('cores','Ядра','integer')",
+        "INSERT INTO specifications(name,value) VALUES ('Ядра','8'),('cores','8')",
+        "INSERT INTO product_specifications VALUES (1,1),(1,2)",
+    ]:
+        _query(database, statement)
+    command.upgrade(config, "head")
+    assert _query(database, "SELECT count(*) FROM category_parameters")[0][0] == 1
+    assert _query(database, "SELECT val_int FROM product_parameter_values")[0][0] == 8
+    assert _query(database, "SELECT count(*) FROM product_parameter_values")[0][0] == 1
+    command.check(config)
+
+
+def test_original_database_can_be_adopted_and_upgraded_to_typed_catalog(migration_database):
+    database, config = migration_database
+    _create_existing_database(database, config)
+    config.cmd_opts = Namespace(x=["adopt_existing=true"])
+    command.upgrade(config, "head")
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0005"
+    assert _query(database, "SELECT val_int FROM product_parameter_values WHERE parameter_id=1")[0][0] == 8
+    assert _query(database, "SELECT enum_value_id FROM product_parameter_values WHERE parameter_id<>1")[0][0] == 1
+    assert _query(database, "SELECT name FROM products")[0][0] == "Процессор"
+    assert _query(database, "SELECT status FROM products")[0][0] == "draft"
+    assert _query(database, "SELECT count(*) FROM parameters")[0][0] == 2
+    command.check(config)

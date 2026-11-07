@@ -1,8 +1,9 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from src.api.schemas.common import NumericValue
+from src.api.schemas.common import Money, NumericValue
 from src.api.schemas.parameters import ParameterResponse
 
 
@@ -101,4 +102,30 @@ class ProductParameterFilter(BaseModel):
 
 
 class ProductParameterSearchRequest(BaseModel):
+    category_id: int | None = Field(default=None, gt=0)
     filters: list[ProductParameterFilter] = Field(default_factory=list)
+    query: str | None = Field(default=None, max_length=255)
+    min_price: Money | None = None
+    max_price: Money | None = None
+    in_stock_only: bool = False
+    sort: Literal["default", "name-asc", "price-asc", "price-desc", "quantity-desc"] = "default"
+    limit: int = Field(default=24, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+    @model_validator(mode="after")
+    def validate_price_range(self):
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("Минимальная цена не может быть больше максимальной")
+        return self

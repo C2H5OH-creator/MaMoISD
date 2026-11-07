@@ -57,6 +57,7 @@ from src.db.product_parameters import (
 from src.db.product_search import (
     filter_products_by_parameters,
     list_products_by_category_with_parameters,
+    search_products,
 )
 from src.db.products import (
     create_product,
@@ -133,6 +134,7 @@ __all__ = [
     "move_category",
     "move_product",
     "set_product_status",
+    "search_products",
     "parameters_table",
     "product_parameter_values_table",
     "product_specifications_table",

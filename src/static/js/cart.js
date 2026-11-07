@@ -11,7 +11,7 @@ import {
 function getCartEntries() {
   return Object.entries(state.cart)
     .map(([productId, quantity]) => ({
-      product: state.products.find((item) => item.id === Number(productId)),
+      product: state.productCache[productId],
       quantity,
     }))
     .filter((entry) => entry.product);
@@ -62,7 +62,7 @@ function syncCartUi() {
 }
 
 export function setCartQuantity(productId, quantity) {
-  const product = state.products.find((item) => item.id === productId);
+  const product = state.productCache[String(productId)];
   if (!product) {
     return false;
   }
@@ -84,7 +84,7 @@ export function setCartQuantity(productId, quantity) {
 }
 
 export function addToCart(productId) {
-  const product = state.products.find((item) => item.id === productId);
+  const product = state.productCache[String(productId)];
   if (!product) {
     return;
   }
@@ -110,8 +110,11 @@ export function clearCart() {
 
 export function normalizeCart() {
   for (const [productId, quantity] of Object.entries(state.cart)) {
-    const product = state.products.find((item) => item.id === Number(productId));
-    if (!product || Number(product.quantity) <= 0) {
+    const product = state.productCache[productId];
+    if (!product) {
+      continue;
+    }
+    if (Number(product.quantity) <= 0) {
       delete state.cart[productId];
       continue;
     }

@@ -104,17 +104,26 @@
                 <span>Цена до</span>
                 <input id="maxPriceInput" type="number" step="0.01" placeholder="Максимальная" />
               </label>
-              <label>
+              <label class="wide-filter">
                 <span>Характеристика</span>
                 <select id="specFilterSelect">
-                  <option value="">Любая характеристика</option>
+                  <option value="">Не выбрана</option>
                 </select>
               </label>
               <label>
-                <span>Значение характеристики</span>
-                <input id="specValueInput" type="search" placeholder="Например: 8 GB, ATX, AM5" />
+                <span>Условие</span>
+                <select id="specOperatorSelect" disabled>
+                  <option value="contains">Содержит</option>
+                </select>
               </label>
-              <label>
+              <label class="wide-filter">
+                <span>Значение характеристики</span>
+                <input id="specValueInput" type="search" placeholder="Сначала выберите характеристику" disabled />
+                <select id="specEnumValueInput" hidden disabled>
+                  <option value="">Выберите значение</option>
+                </select>
+              </label>
+              <label class="wide-filter">
                 <span>Сортировка</span>
                 <select id="sortSelect">
                   <option value="default">По умолчанию</option>
@@ -135,6 +144,20 @@
 
           <div id="productGrid" class="product-grid"></div>
           <p id="emptyProducts" class="empty" hidden>Товары не найдены.</p>
+          <nav id="productPagination" class="pagination" aria-label="Страницы товаров">
+            <button id="previousPageButton" class="button secondary" type="button">Назад</button>
+            <span id="pageStatus" role="status">Страница 1</span>
+            <button id="nextPageButton" class="button secondary" type="button">Вперёд</button>
+            <label>
+              <span>На странице</span>
+              <select id="pageSizeSelect">
+                <option value="12">12</option>
+                <option value="24" selected>24</option>
+                <option value="48">48</option>
+                <option value="96">96</option>
+              </select>
+            </label>
+          </nav>
         </section>
 
         <section id="cart" class="section cart-panel">

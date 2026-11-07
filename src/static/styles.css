@@ -303,10 +303,7 @@ a {
   gap: 7px;
 }
 
-.wide-filter,
-.filter-grid label:nth-child(5),
-.filter-grid label:nth-child(6),
-.filter-grid label:nth-child(7) {
+.wide-filter {
   grid-column: span 2;
 }
 
@@ -344,6 +341,31 @@ a {
   margin: 14px 0 0;
   color: var(--muted);
   line-height: 1.6;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.pagination[hidden] {
+  display: none;
+}
+
+.pagination label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.pagination select {
+  width: auto;
+  min-width: 76px;
 }
 
 .toast {

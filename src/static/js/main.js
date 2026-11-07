@@ -19,12 +19,17 @@ import {
 } from "./auth.js";
 import { clearCart, handleCartInput } from "./cart.js";
 import {
-  applyFilters,
+  handleFilterParameterChange,
   renderCategoryParametersList,
   renderEnumerationControls,
-  resetFilters,
 } from "./catalog.js";
-import { loadData } from "./data.js";
+import {
+  applyFilters,
+  changePage,
+  changePageSize,
+  loadData,
+  resetFilters,
+} from "./data.js";
 import { els } from "./state.js";
 import { renderError, showToast } from "./utils.js";
 
@@ -42,6 +47,10 @@ async function init() {
 
 els.applyFiltersButton.addEventListener("click", applyFilters);
 els.resetFiltersButton.addEventListener("click", resetFilters);
+els.specFilterSelect.addEventListener("change", handleFilterParameterChange);
+els.previousPageButton.addEventListener("click", () => changePage(-1));
+els.nextPageButton.addEventListener("click", () => changePage(1));
+els.pageSizeSelect.addEventListener("change", changePageSize);
 els.loginForm.addEventListener("submit", handleLoginSubmit);
 els.logoutButton.addEventListener("click", handleLogout);
 els.categoryForm.addEventListener("submit", handleCategorySubmit);

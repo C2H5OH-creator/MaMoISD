@@ -19,7 +19,9 @@ export async function fetchJson(url, options = {}) {
     } catch {
       // Response body is optional for error states.
     }
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) {
     return null;

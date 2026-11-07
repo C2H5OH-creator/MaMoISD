@@ -149,7 +149,7 @@ async function deleteProduct(productId) {
     return;
   }
 
-  const product = state.products.find((item) => item.id === productId);
+  const product = state.productCache[String(productId)];
   if (!product || !confirm(`Удалить товар "${product.name}"?`)) {
     return;
   }
@@ -160,6 +160,7 @@ async function deleteProduct(productId) {
       resetProductForm();
     }
     removeFromCart(productId);
+    delete state.productCache[String(productId)];
     setAdminMessage("Товар удален");
     await loadData();
   } catch (error) {
@@ -211,7 +212,7 @@ function editCategory(categoryId) {
 }
 
 async function editProduct(productId) {
-  const product = state.products.find((item) => item.id === productId);
+  const product = state.productCache[String(productId)];
   if (!product) {
     return;
   }
@@ -287,7 +288,7 @@ export async function handleProductSubmit(event) {
 
   const formData = new FormData(els.productForm);
   const description = String(formData.get("description")).trim();
-  const currentProduct = state.products.find((item) => item.id === state.editingProductId);
+  const currentProduct = state.productCache[String(state.editingProductId)];
   const payload = {
     name: String(formData.get("name")).trim(),
     category_id: Number(formData.get("category_id")),

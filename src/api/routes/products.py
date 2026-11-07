@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from src.api.auth import require_admin
 from src.api.errors import _raise_tree_error
@@ -6,6 +6,7 @@ from src.api.schemas import (
     MessageResponse,
     ProductCreateRequest,
     ProductMoveRequest,
+    ProductPageResponse,
     ProductResponse,
     ProductStatusRequest,
     ProductUpdateRequest,
@@ -48,12 +49,16 @@ async def create_product_endpoint(payload: ProductCreateRequest) -> ProductRespo
 
 @products_router.get(
     "/products",
-    response_model=list[ProductResponse],
-    summary="Получить список комплектующих",
+    response_model=ProductPageResponse,
+    summary="Получить страницу комплектующих",
 )
-async def list_products_endpoint() -> list[ProductResponse]:
-    products = await list_products()
-    return [ProductResponse(**product) for product in products]
+async def list_products_endpoint(
+    limit: int = Query(default=24, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    sort: str = Query(default="default", pattern="^(default|name-asc|price-asc|price-desc|quantity-desc)$"),
+) -> ProductPageResponse:
+    products = await list_products(limit=limit, offset=offset, sort=sort)
+    return ProductPageResponse(**products)
 
 
 @products_router.get(

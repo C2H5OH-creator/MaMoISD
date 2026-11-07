@@ -111,7 +111,7 @@ def test_decimal_values_roundtrip_without_float_loss(api):
     assert saved["val_real"] == "123456789012.123456"
     search = api.client.post(f"/database/categories/{category['id']}/products/search", json={"filters": [{"parameter_id": parameter["id"], "val_real": "123456789012.123456"}]})
     assert search.status_code == 200, search.text
-    assert search.json()[0]["id"] == product["id"]
+    assert search.json()["items"][0]["id"] == product["id"]
 
 
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "0.0000001", "1000000000000"])
@@ -172,7 +172,7 @@ def test_concurrent_api_writes_preserve_uniqueness(api, scenario):
         results = list(pool.map(writer, [0, 1]))
     if scenario == "unique_name":
         assert sorted(response.status_code for response in results) == [201, 400]
-        assert len(api.client.get("/database/products").json()) == 1
+        assert api.client.get("/database/products").json()["total"] == 1
     elif scenario == "shared_parameter":
         assert all(response.status_code == 201 for response in results), [r.text for r in results]
         assert results[0].json()["parameter_values"][0]["parameter_id"] == results[1].json()["parameter_values"][0]["parameter_id"]

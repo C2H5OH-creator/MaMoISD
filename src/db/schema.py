@@ -290,6 +290,16 @@ for table, name, expressions, predicate in [
 Index("uq_categories_single_root", categories_table.c.parent_id, unique=True,
       postgresql_where=categories_table.c.parent_id.is_(None), postgresql_nulls_not_distinct=True)
 
+Index("ix_products_name_lower_id", func.lower(func.btrim(products_table.c.name)), products_table.c.id)
+Index("ix_products_category_price_id", products_table.c.category_id, products_table.c.price, products_table.c.id)
+for name, value_column in [
+    ("ix_product_search_int", product_parameter_values_table.c.val_int),
+    ("ix_product_search_real", product_parameter_values_table.c.val_real),
+    ("ix_product_search_datetime", product_parameter_values_table.c.val_datetime),
+    ("ix_product_search_enum", product_parameter_values_table.c.enum_value_id),
+]:
+    Index(name, product_parameter_values_table.c.parameter_id, value_column, product_parameter_values_table.c.product_id)
+
 for table, name, expression in [
     (categories_table, "ck_categories_name_not_blank", "btrim(name) <> ''"),
     (products_table, "ck_products_name_not_blank", "btrim(name) <> ''"),

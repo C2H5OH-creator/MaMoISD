@@ -9,140 +9,105 @@ import {
   getCartQuantity,
   getCategoryName,
   getParameterValueText,
-  showToast,
 } from "./utils.js";
 
-function getAvailableSpecs() {
-  const names = new Set();
-  for (const product of state.products) {
-    for (const value of product.parameter_values ?? []) {
-      if (value.parameter) {
-        names.add(value.parameter.name);
-      }
-    }
-  }
-  return [...names].sort((left, right) => left.localeCompare(right, "ru"));
+const operatorsByType = {
+  string: [["contains", "Содержит"], ["eq", "Равно"]],
+  integer: [["eq", "Равно"], ["gte", "Не меньше"], ["lte", "Не больше"]],
+  real: [["eq", "Равно"], ["gte", "Не меньше"], ["lte", "Не больше"]],
+  datetime: [["eq", "Равно"], ["gte", "Не раньше"], ["lte", "Не позже"]],
+  enum: [["eq", "Равно"]],
+};
+
+export function getSelectedParameter(parameterId) {
+  return state.parameters.find((parameter) => parameter.id === Number(parameterId));
 }
 
-function getPriceBounds() {
-  if (state.products.length === 0) {
-    return { min: 0, max: 0 };
-  }
+export function renderFilterParameterControls() {
+  const parameter = getSelectedParameter(state.draftFilters.parameterId);
+  els.specOperatorSelect.innerHTML = "";
+  els.specOperatorSelect.disabled = !parameter;
+  els.specValueInput.hidden = parameter?.parameter_type === "enum";
+  els.specEnumValueInput.hidden = parameter?.parameter_type !== "enum";
+  els.specValueInput.disabled = !parameter || parameter.parameter_type === "enum";
+  els.specEnumValueInput.disabled = parameter?.parameter_type !== "enum";
 
-  const prices = state.products.map((product) => Number(product.price));
-  return {
-    min: Math.min(...prices),
-    max: Math.max(...prices),
-  };
-}
-
-function productMatchesText(product) {
-  const query = state.appliedFilters.query.trim().toLowerCase();
-  if (!query) {
-    return true;
-  }
-
-  const specText = (product.parameter_values ?? [])
-    .map((value) => `${value.parameter?.name ?? ""} ${getParameterValueText(value)}`)
-    .join(" ")
-    .toLowerCase();
-
-  const text = [
-    product.name,
-    product.description ?? "",
-    getCategoryName(product.category_id),
-    specText,
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return text.includes(query);
-}
-
-function productMatchesSpec(product) {
-  if (!state.appliedFilters.specName && !state.appliedFilters.specValue.trim()) {
-    return true;
+  if (!parameter) {
+    els.specOperatorSelect.innerHTML = '<option value="contains">Содержит</option>';
+    els.specValueInput.type = "search";
+    els.specValueInput.value = "";
+    els.specValueInput.placeholder = "Сначала выберите характеристику";
+    els.specEnumValueInput.innerHTML = '<option value="">Выберите значение</option>';
+    return;
   }
 
-  const expectedValue = state.appliedFilters.specValue.trim().toLowerCase();
-  return (product.parameter_values ?? []).some((value) => {
-    const matchesName = !state.appliedFilters.specName || value.parameter?.name === state.appliedFilters.specName;
-    const matchesValue = !expectedValue || getParameterValueText(value).toLowerCase().includes(expectedValue);
-    return matchesName && matchesValue;
-  });
-}
-
-function productMatches(product) {
-  const price = Number(product.price);
-  const minPrice = state.appliedFilters.minPrice === "" ? null : Number(state.appliedFilters.minPrice);
-  const maxPrice = state.appliedFilters.maxPrice === "" ? null : Number(state.appliedFilters.maxPrice);
-
-  return (
-    (!state.appliedFilters.categoryId || String(product.category_id) === state.appliedFilters.categoryId)
-    && productMatchesText(product)
-    && (minPrice === null || price >= minPrice)
-    && (maxPrice === null || price <= maxPrice)
-    && (!state.appliedFilters.inStockOnly || Number(product.quantity) > 0)
-    && productMatchesSpec(product)
-  );
-}
-
-function sortProducts(products) {
-  const sorted = [...products];
-  if (state.appliedFilters.sortBy === "price-asc") {
-    sorted.sort((left, right) => Number(left.price) - Number(right.price));
-  } else if (state.appliedFilters.sortBy === "price-desc") {
-    sorted.sort((left, right) => Number(right.price) - Number(left.price));
-  } else if (state.appliedFilters.sortBy === "name-asc") {
-    sorted.sort((left, right) => left.name.localeCompare(right.name, "ru"));
-  } else if (state.appliedFilters.sortBy === "quantity-desc") {
-    sorted.sort((left, right) => Number(right.quantity) - Number(left.quantity));
+  for (const [value, label] of operatorsByType[parameter.parameter_type]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    els.specOperatorSelect.append(option);
   }
-  return sorted;
+  if (!operatorsByType[parameter.parameter_type].some(([value]) => value === state.draftFilters.specOperator)) {
+    state.draftFilters.specOperator = operatorsByType[parameter.parameter_type][0][0];
+  }
+  els.specOperatorSelect.value = state.draftFilters.specOperator;
+
+  if (parameter.parameter_type === "enum") {
+    fillEnumValueSelect(els.specEnumValueInput, state.draftFilters.specValue, parameter.enum_id);
+    els.specEnumValueInput.firstElementChild.textContent = "Выберите значение";
+    return;
+  }
+
+  els.specValueInput.type = parameter.parameter_type === "datetime"
+    ? "datetime-local"
+    : ["integer", "real"].includes(parameter.parameter_type) ? "number" : "search";
+  els.specValueInput.step = parameter.parameter_type === "integer" ? "1" : "any";
+  els.specValueInput.value = state.draftFilters.specValue;
+  els.specValueInput.placeholder = "Введите значение";
 }
 
-function getFilteredProducts() {
-  return sortProducts(state.products.filter(productMatches));
+export function handleFilterParameterChange() {
+  state.draftFilters.parameterId = els.specFilterSelect.value;
+  state.draftFilters.specOperator = "contains";
+  state.draftFilters.specValue = "";
+  renderFilterParameterControls();
 }
 
 export function renderStats() {
-  const specsCount = state.products.reduce(
-    (count, product) => count + (product.parameter_values?.length ?? 0),
-    0,
-  );
-
   els.statsTitle.textContent = "Каталог подключен";
-  els.categoriesCount.textContent = state.categories.length;
-  els.productsCount.textContent = state.products.length;
-  els.specsCount.textContent = specsCount;
+  els.categoriesCount.textContent = state.databaseInfo.categories_count;
+  els.productsCount.textContent = state.databaseInfo.products_count;
+  els.specsCount.textContent = state.databaseInfo.parameter_values_count;
 }
 
 export function renderFilters() {
-  const currentSpecName = state.draftFilters.specName;
-  const priceBounds = getPriceBounds();
-
-  els.minPriceInput.placeholder = state.products.length ? String(priceBounds.min) : "Минимальная";
-  els.maxPriceInput.placeholder = state.products.length ? String(priceBounds.max) : "Максимальная";
+  els.minPriceInput.placeholder = "Минимальная";
+  els.maxPriceInput.placeholder = "Максимальная";
   els.searchInput.value = state.draftFilters.query;
   els.categorySelect.value = state.draftFilters.categoryId;
   els.minPriceInput.value = state.draftFilters.minPrice;
   els.maxPriceInput.value = state.draftFilters.maxPrice;
   els.inStockInput.checked = state.draftFilters.inStockOnly;
-  els.specValueInput.value = state.draftFilters.specValue;
   els.sortSelect.value = state.draftFilters.sortBy;
+  els.pageSizeSelect.value = String(state.productPage.limit);
 
-  els.specFilterSelect.innerHTML = '<option value="">Любая характеристика</option>';
-  for (const specName of getAvailableSpecs()) {
+  els.specFilterSelect.innerHTML = '<option value="">Не выбрана</option>';
+  const parameters = [...state.parameters].sort((left, right) => left.name.localeCompare(right.name, "ru"));
+  for (const parameter of parameters) {
     const option = document.createElement("option");
-    option.value = specName;
-    option.textContent = specName;
+    option.value = String(parameter.id);
+    option.textContent = parameter.name;
     els.specFilterSelect.append(option);
   }
-  els.specFilterSelect.value = currentSpecName;
+  els.specFilterSelect.value = state.draftFilters.parameterId;
+  renderFilterParameterControls();
 }
 
-function renderFilterSummary(productsCount) {
+function renderFilterSummary() {
   const activeFilters = [];
+  if (state.appliedFilters.query) {
+    activeFilters.push(`поиск: ${state.appliedFilters.query}`);
+  }
   if (state.appliedFilters.categoryId) {
     activeFilters.push(`категория: ${getCategoryName(Number(state.appliedFilters.categoryId))}`);
   }
@@ -155,14 +120,14 @@ function renderFilterSummary(productsCount) {
   if (state.appliedFilters.inStockOnly) {
     activeFilters.push("только в наличии");
   }
-  if (state.appliedFilters.specName) {
-    activeFilters.push(`характеристика: ${state.appliedFilters.specName}`);
-  }
-  if (state.appliedFilters.specValue.trim()) {
-    activeFilters.push(`значение: ${state.appliedFilters.specValue.trim()}`);
+  const parameter = getSelectedParameter(state.appliedFilters.parameterId);
+  if (parameter && state.appliedFilters.specValue) {
+    const operator = operatorsByType[parameter.parameter_type]
+      .find(([value]) => value === state.appliedFilters.specOperator)?.[1];
+    activeFilters.push(`${parameter.name}: ${operator} ${state.appliedFilters.specValue}`);
   }
 
-  const prefix = `Найдено товаров: ${productsCount}.`;
+  const prefix = `Найдено товаров: ${state.productPage.total}.`;
   els.filterSummary.textContent = activeFilters.length
     ? `${prefix} Активные фильтры: ${activeFilters.join(", ")}.`
     : `${prefix} Фильтры не применены.`;
@@ -276,7 +241,6 @@ export function renderCategories() {
 
   els.categoryGrid.innerHTML = "";
   for (const category of state.categories) {
-    const productsCount = state.products.filter((product) => product.category_id === category.id).length;
     const adminActions = isAdmin()
       ? `
       <div class="card-actions">
@@ -291,7 +255,6 @@ export function renderCategories() {
       <strong>${escapeHtml(category.name)}</strong>
       <small>${escapeHtml(category.code)}, порядок ${category.sort_order}${category.parent_id ? `, родитель ${category.parent_id}` : ", корень"}</small>
       <small>Единица количества: ${escapeHtml(state.measurementUnits.find((unit) => unit.id === category.quantity_unit_id)?.short_name ?? "не задана")}</small>
-      <div class="meta"><span>${productsCount} товаров</span></div>
       ${adminActions}
     `;
     card.addEventListener("click", (event) => {
@@ -306,13 +269,24 @@ export function renderCategories() {
   }
 }
 
-export function renderProducts() {
-  const products = getFilteredProducts();
-  els.productGrid.innerHTML = "";
-  els.emptyProducts.hidden = products.length !== 0;
-  renderFilterSummary(products.length);
+function renderPagination() {
+  const { total, limit, offset } = state.productPage;
+  const pagesCount = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.floor(offset / limit) + 1;
+  els.pageStatus.textContent = `Страница ${currentPage} из ${pagesCount}`;
+  els.previousPageButton.disabled = offset === 0;
+  els.nextPageButton.disabled = offset + limit >= total;
+  els.productPagination.hidden = total === 0;
+  els.pageSizeSelect.value = String(limit);
+}
 
-  for (const product of products) {
+export function renderProducts() {
+  els.productGrid.innerHTML = "";
+  els.emptyProducts.hidden = state.products.length !== 0;
+  renderFilterSummary();
+  renderPagination();
+
+  for (const product of state.products) {
     const specs = (product.parameter_values ?? []).slice(0, 4);
     const specItems = specs
       .map((value) => `<li>${escapeHtml(value.parameter?.name ?? `Параметр #${value.parameter_id}`)}: <strong>${escapeHtml(getParameterValueText(value))}</strong></li>`)
@@ -353,79 +327,4 @@ export function renderProducts() {
     `;
     els.productGrid.append(card);
   }
-}
-
-function readDraftFilters() {
-  return {
-    query: els.searchInput.value.trim(),
-    categoryId: els.categorySelect.value,
-    minPrice: els.minPriceInput.value,
-    maxPrice: els.maxPriceInput.value,
-    inStockOnly: els.inStockInput.checked,
-    specName: els.specFilterSelect.value,
-    specValue: els.specValueInput.value.trim(),
-    sortBy: els.sortSelect.value,
-  };
-}
-
-function validateFilters(filters) {
-  const errors = [];
-  const minPrice = filters.minPrice === "" ? null : Number(filters.minPrice);
-  const maxPrice = filters.maxPrice === "" ? null : Number(filters.maxPrice);
-
-  if (filters.minPrice !== "" && !Number.isFinite(minPrice)) {
-    errors.push("минимальная цена должна быть числом");
-  }
-  if (filters.maxPrice !== "" && !Number.isFinite(maxPrice)) {
-    errors.push("максимальная цена должна быть числом");
-  }
-  if (minPrice !== null && minPrice < 0) {
-    errors.push("минимальная цена не может быть отрицательной");
-  }
-  if (maxPrice !== null && maxPrice < 0) {
-    errors.push("максимальная цена не может быть отрицательной");
-  }
-  if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
-    errors.push("нижняя граница цены не может быть больше верхней");
-  }
-  return errors.length ? `Нельзя применить фильтры: ${errors.join(", ")}.` : null;
-}
-
-export function applyFilters() {
-  const filters = readDraftFilters();
-  const validationError = validateFilters(filters);
-  if (validationError) {
-    showToast(validationError);
-    return;
-  }
-
-  state.draftFilters = { ...filters };
-  state.appliedFilters = { ...filters };
-  renderProducts();
-}
-
-export function resetFilters() {
-  const emptyFilters = {
-    query: "",
-    categoryId: "",
-    minPrice: "",
-    maxPrice: "",
-    inStockOnly: false,
-    specName: "",
-    specValue: "",
-    sortBy: "default",
-  };
-
-  state.draftFilters = { ...emptyFilters };
-  state.appliedFilters = { ...emptyFilters };
-
-  els.searchInput.value = "";
-  els.categorySelect.value = "";
-  els.minPriceInput.value = "";
-  els.maxPriceInput.value = "";
-  els.inStockInput.checked = false;
-  els.specFilterSelect.value = "";
-  els.specValueInput.value = "";
-  els.sortSelect.value = "default";
-  renderProducts();
 }

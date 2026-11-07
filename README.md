@@ -50,7 +50,7 @@ REST API для классификатора комплектующих ПК и 
 
 ### ERD-диаграмма
 
-Ниже показана физическая схема ревизии `0003`, включая две временные таблицы старой модели.
+Ниже показана физическая схема ревизии `0004`, включая две временные таблицы старой модели. Связи не изменились; `0004` добавляет индексы поиска.
 
 ```mermaid
 erDiagram
@@ -249,7 +249,7 @@ docker compose -f docker-compose.test.yml down
 
 ### Товары
 
-- `GET /database/products` — получить список товаров
+- `GET /database/products?limit=24&offset=0&sort=default` — получить страницу товаров
 - `GET /database/products/{product_id}` — получить товар
 - `POST /database/products` — создать товар
 - `PATCH /database/products/{product_id}` — изменить товар
@@ -359,8 +359,9 @@ docker compose -f docker-compose.test.yml down
 - `GET /database/products/{product_id}/parameters` — получить значения параметров изделия
 - `PUT /database/products/{product_id}/parameters/{parameter_id}` — записать или обновить значение параметра изделия
 - `DELETE /database/products/{product_id}/parameters/{parameter_id}` — удалить значение параметра изделия
-- `GET /database/categories/{category_id}/products-with-parameters` — получить изделия категории со значениями параметров
-- `POST /database/categories/{category_id}/products/search` — отфильтровать изделия категории по значениям параметров
+- `GET /database/categories/{category_id}/products-with-parameters?limit=24&offset=0&sort=default` — получить страницу изделий категории со значениями параметров
+- `POST /database/products/search` — поиск по всему каталогу или выбранной категории
+- `POST /database/categories/{category_id}/products/search` — тот же поиск с фиксированной категорией
 
 Пример целочисленного значения:
 
@@ -413,6 +414,21 @@ docker compose -f docker-compose.test.yml down
   ]
 }
 ```
+
+Все фильтры в списке объединяются через AND. `eq` доступен для всех типов, `contains` — для строк, `gte` и `lte` — для integer, real и datetime. Общий поиск дополнительно принимает `category_id`, `query` (название, описание или категория), `min_price`, `max_price`, `in_stock_only`, `sort`, `limit` и `offset`. Сортировки: `default`, `name-asc`, `price-asc`, `price-desc`, `quantity-desc`; `limit` находится в диапазоне 1–100, `offset` неотрицателен.
+
+Ответ обоих POST-маршрутов поиска и обоих GET-списков имеет единый формат: `items` — только текущая страница, `total` — число всех подходящих изделий, `limit` и `offset` — применённые параметры:
+
+```json
+{
+  "items": [],
+  "total": 0,
+  "limit": 24,
+  "offset": 0
+}
+```
+
+Интерфейс использует этот же API и не загружает весь каталог для фильтрации.
 
 Пример ответа `GET /database/products/1/parameters`:
 

@@ -100,7 +100,7 @@ def test_product_rejects_negative_price_and_quantity(
     assert response.status_code == 422, response.text
     products_response = app_client.get("/database/products")
     assert products_response.status_code == 200, products_response.text
-    assert products_response.json() == []
+    assert products_response.json() == {"items": [], "total": 0, "limit": 24, "offset": 0}
 
 
 def test_product_real_parameter_uses_shared_unit_and_exact_decimal(api) -> None:
@@ -194,7 +194,7 @@ def test_invalid_parameter_value_payload_returns_422_without_product(api, value)
     )
 
     assert response.status_code == 422, response.text
-    assert api.client.get("/database/products").json() == []
+    assert api.client.get("/database/products").json() == {"items": [], "total": 0, "limit": 24, "offset": 0}
 
 
 def test_duplicate_parameter_values_return_422_without_product(api) -> None:
@@ -215,7 +215,7 @@ def test_duplicate_parameter_values_return_422_without_product(api) -> None:
     )
 
     assert response.status_code == 422, response.text
-    assert api.client.get("/database/products").json() == []
+    assert api.client.get("/database/products").json() == {"items": [], "total": 0, "limit": 24, "offset": 0}
 
 
 def test_missing_parameter_reference_returns_404_without_product(api) -> None:
@@ -233,7 +233,7 @@ def test_missing_parameter_reference_returns_404_without_product(api) -> None:
     )
 
     assert response.status_code == 404, response.text
-    assert api.client.get("/database/products").json() == []
+    assert api.client.get("/database/products").json() == {"items": [], "total": 0, "limit": 24, "offset": 0}
 
 
 def test_invalid_parameter_value_rolls_back_product_creation(api) -> None:
@@ -254,7 +254,7 @@ def test_invalid_parameter_value_rolls_back_product_creation(api) -> None:
     )
 
     assert response.status_code == 400, response.text
-    assert api.client.get("/database/products").json() == []
+    assert api.client.get("/database/products").json() == {"items": [], "total": 0, "limit": 24, "offset": 0}
 
 
 def test_tree_and_summary_use_parameter_values(api, root_category) -> None:

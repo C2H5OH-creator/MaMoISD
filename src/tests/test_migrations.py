@@ -205,3 +205,33 @@ def test_api_refuses_unknown_revision_and_does_not_repair_root(migration_databas
     assert result.returncode != 0
     assert "единственный корень" in result.stderr
     assert _query(database, "SELECT * FROM categories") == []
+
+
+def test_product_search_indexes_upgrade_and_downgrade_preserve_data(migration_database):
+    database, config = migration_database
+    command.upgrade(config, "0003")
+    _query(database, "INSERT INTO products(name,category_id,price,quantity) VALUES ('Процессор',1,12.34,7)")
+    _query(database, "INSERT INTO parameters(code,name,parameter_type) VALUES ('cores','Ядра','integer')")
+    _query(database, "INSERT INTO category_parameters(category_id,parameter_id) VALUES (1,1)")
+    _query(database, "INSERT INTO product_parameter_values(product_id,parameter_id,val_int) VALUES (1,1,8)")
+    before = _snapshot(database)
+    index_names = {
+        "ix_products_name_lower_id",
+        "ix_products_category_price_id",
+        "ix_product_search_int",
+        "ix_product_search_real",
+        "ix_product_search_datetime",
+        "ix_product_search_enum",
+    }
+
+    command.upgrade(config, "0004")
+    rows = _query(database, "SELECT indexname FROM pg_indexes WHERE schemaname='public'")
+    assert index_names <= {row["indexname"] for row in rows}
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0004"
+    assert _snapshot(database) == before
+    command.check(config)
+
+    command.downgrade(config, "0003")
+    rows = _query(database, "SELECT indexname FROM pg_indexes WHERE schemaname='public'")
+    assert index_names.isdisjoint({row["indexname"] for row in rows})
+    assert _snapshot(database) == before

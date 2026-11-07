@@ -11,6 +11,7 @@ from src.db.helpers import (
     _row_to_product_parameter_value_dict,
 )
 from src.db.product_parameters import _set_product_parameter_value
+from src.db.product_search import search_products
 from src.db.schema import parameters_table, product_parameter_values_table, products_table
 
 
@@ -101,12 +102,13 @@ async def create_product(
         return await get_product(product_id)
 
 
-async def list_products() -> list[dict[str, object]]:
-    async with get_session_factory()() as session:
-        result = await session.execute(select(products_table).order_by(products_table.c.name))
-        products = result.mappings().all()
-
-    return [await get_product(int(product["id"])) for product in products]
+async def list_products(
+    *,
+    limit: int = 24,
+    offset: int = 0,
+    sort: str = "default",
+) -> dict[str, object]:
+    return await search_products(limit=limit, offset=offset, sort=sort)
 
 
 async def get_product(product_id: int) -> dict[str, object]:

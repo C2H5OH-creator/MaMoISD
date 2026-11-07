@@ -24,6 +24,13 @@ class ProductResponse(BaseModel):
     parameter_values: list[ProductParameterValueResponse] = Field(default_factory=list)
 
 
+class ProductPageResponse(BaseModel):
+    items: list[ProductResponse]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0)
+
+
 class ProductBaseRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255, examples=["AMD Ryzen 7 5700X"])
     price: Money = Field(examples=["14990.00"])

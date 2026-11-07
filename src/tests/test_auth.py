@@ -78,7 +78,7 @@ def test_public_reads_and_search_do_not_require_token(
     assert categories_response.status_code == 200, categories_response.text
     assert tree_response.status_code == 200, tree_response.text
     assert search_response.status_code == 200, search_response.text
-    assert search_response.json() == []
+    assert search_response.json() == {"items": [], "total": 0, "limit": 24, "offset": 0}
 
 
 def test_write_requires_admin_and_failed_writes_have_no_side_effects(

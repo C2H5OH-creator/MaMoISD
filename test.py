@@ -1,505 +1,530 @@
-# seed_localhost.py
-
-import requests
+import argparse
+import json
+import os
+import sys
+from collections import Counter
 from typing import Any
-
-#BASE_URL = "http://localhost:8000/database"
-BASE_URL = "http://mispris.c3h8o.ru/database"
-
-def request(method: str, path: str, json: dict[str, Any] | None = None):
-    url = f"{BASE_URL}{path}"
-    response = requests.request(method, url, json=json)
-
-    if response.status_code >= 400:
-        print(f"[ERROR] {method} {path}")
-        print(response.status_code, response.text)
-        raise SystemExit(1)
-
-    if response.text:
-        return response.json()
-    return None
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 
-def get_list(path: str) -> list[dict[str, Any]]:
-    return request("GET", path)
+UNITS = [
+    ("pieces", "Штуки", "шт", "Количество комплектующих или элементов"),
+    ("watt", "Ватты", "Вт", "Мощность или рассеиваемое тепло"),
+    ("gigahertz", "Гигагерцы", "ГГц", "Тактовая частота"),
+    ("gigabyte", "Гигабайты", "ГБ", "Объём памяти или накопителя"),
+    ("megahertz", "Мегагерцы", "МГц", "Частота памяти"),
+    ("millimeter", "Миллиметры", "мм", "Габариты комплектующих"),
+    ("megabyte_second", "Мегабайты в секунду", "МБ/с", "Скорость чтения или записи"),
+]
+
+ENUMERATIONS = [
+    ("vendors", "Производители комплектующих", [
+        "AMD", "Intel", "NVIDIA", "ASUS", "MSI", "Gigabyte", "ASRock", "Supermicro",
+        "Kingston", "Corsair", "G.Skill", "Crucial", "Samsung", "Western Digital",
+        "Seagate", "Seasonic", "be quiet!", "Cooler Master", "SilverStone",
+        "Fractal Design", "Lian Li", "NZXT", "Noctua", "Deepcool", "Arctic",
+    ]),
+    ("cpu_sockets", "Сокеты процессоров", [
+        "AM4", "AM5", "LGA1700", "LGA1851", "LGA4677", "SP5",
+    ]),
+    ("memory_types", "Типы памяти", ["DDR4", "DDR5", "GDDR6", "GDDR6X", "GDDR7"]),
+    ("interfaces", "Интерфейсы комплектующих", [
+        "PCIe 3.0 x16", "PCIe 4.0 x16", "PCIe 5.0 x16",
+        "PCIe 4.0 x4", "PCIe 5.0 x4", "SATA III",
+    ]),
+    ("form_factors", "Форм-факторы комплектующих", [
+        "ATX", "Micro-ATX", "Mini-ITX", "E-ATX", "SFX", "SFX-L",
+    ]),
+    ("server_form_factors", "Серверные форм-факторы", ["SSI EEB", "SSI CEB"]),
+    ("efficiency", "Сертификаты эффективности БП", [
+        "80 PLUS Bronze", "80 PLUS Gold", "80 PLUS Platinum", "80 PLUS Titanium",
+    ]),
+    ("storage_form_factors", "Форм-факторы накопителей", [
+        "M.2 2280", "2.5 дюйма", "3.5 дюйма", "U.2",
+    ]),
+    ("cooling_types", "Типы охлаждения", ["Воздушное", "Необслуживаемая СЖО"]),
+]
+
+PARAMETERS = [
+    {"code": "vendor", "name": "Производитель", "type": "enum", "enum": "vendors"},
+    {"code": "release_date", "name": "Дата выхода", "type": "datetime"},
+    {"code": "socket", "name": "Процессорный сокет", "type": "enum", "enum": "cpu_sockets"},
+    {"code": "cores", "name": "Количество ядер", "type": "integer", "unit": "pieces", "min": 1, "max": 128},
+    {"code": "threads", "name": "Количество потоков", "type": "integer", "unit": "pieces", "min": 1, "max": 256},
+    {"code": "base_frequency", "name": "Базовая частота", "type": "real", "unit": "gigahertz", "min": "0.5", "max": "8"},
+    {"code": "tdp", "name": "TDP", "type": "integer", "unit": "watt", "min": 1, "max": 600},
+    {"code": "gpu_memory", "name": "Объём видеопамяти", "type": "integer", "unit": "gigabyte", "min": 1, "max": 128},
+    {"code": "memory_type", "name": "Тип памяти", "type": "enum", "enum": "memory_types"},
+    {"code": "interface", "name": "Интерфейс", "type": "enum", "enum": "interfaces"},
+    {"code": "length", "name": "Длина видеокарты", "type": "integer", "unit": "millimeter", "min": 100, "max": 500},
+    {"code": "memory_slots", "name": "Слоты памяти", "type": "integer", "unit": "pieces", "min": 1, "max": 16},
+    {"code": "capacity", "name": "Объём", "type": "integer", "unit": "gigabyte", "min": 1, "max": 32768},
+    {"code": "frequency", "name": "Частота памяти", "type": "integer", "unit": "megahertz", "min": 800, "max": 10000},
+    {"code": "modules", "name": "Модулей в комплекте", "type": "integer", "unit": "pieces", "min": 1, "max": 8},
+    {"code": "read_speed", "name": "Скорость чтения", "type": "integer", "unit": "megabyte_second", "min": 1, "max": 20000},
+    {"code": "write_speed", "name": "Скорость записи", "type": "integer", "unit": "megabyte_second", "min": 1, "max": 20000},
+    {"code": "rpm", "name": "Скорость вращения", "type": "integer", "min": 1, "max": 20000},
+    {"code": "power", "name": "Номинальная мощность", "type": "integer", "unit": "watt", "min": 100, "max": 3000},
+    {"code": "efficiency", "name": "Сертификат эффективности", "type": "enum", "enum": "efficiency"},
+    {"code": "form_factor", "name": "Форм-фактор", "type": "enum", "enum": "form_factors"},
+    {"code": "storage_form_factor", "name": "Форм-фактор накопителя", "type": "enum", "enum": "storage_form_factors"},
+    {"code": "max_gpu_length", "name": "Максимальная длина видеокарты", "type": "integer", "unit": "millimeter", "min": 150, "max": 600},
+    {"code": "cooling_type", "name": "Тип охлаждения", "type": "enum", "enum": "cooling_types"},
+    {"code": "height", "name": "Высота кулера", "type": "integer", "unit": "millimeter", "min": 20, "max": 250},
+    {"code": "radiator_size", "name": "Размер радиатора", "type": "integer", "unit": "millimeter", "min": 120, "max": 480},
+]
 
 
-def get_or_create_by_name(
-    list_path: str,
-    create_path: str,
-    name: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    items = get_list(list_path)
-
-    for item in items:
-        if item.get("name") == name:
-            print(f"[SKIP] already exists: {name}")
-            return item
-
-    created = request("POST", create_path, payload)
-    print(f"[CREATE] {name} -> id={created['id']}")
-    return created
-
-
-def get_or_create_unit(
-    full_name: str,
-    short_name: str,
-    description: str | None = None,
-) -> dict[str, Any]:
-    items = get_list("/measurement-units")
-
-    for item in items:
-        if item["short_name"] == short_name or item["full_name"] == full_name:
-            print(f"[SKIP] unit exists: {short_name}")
-            return item
-
-    created = request(
-        "POST",
-        "/measurement-units",
-        {
-            "full_name": full_name,
-            "short_name": short_name,
-            "description": description,
-        },
-    )
-    print(f"[CREATE] unit {short_name} -> id={created['id']}")
-    return created
-
-
-def get_or_create_category(
-    name: str,
-    parent_id: int | None = None,
-) -> dict[str, Any]:
-    categories = get_list("/categories")
-
-    for category in categories:
-        if category["name"] == name and category["parent_id"] == parent_id:
-            print(f"[SKIP] category exists: {name}")
-            return category
-
-    payload = {"name": name}
-    if parent_id is not None:
-        payload["parent_id"] = parent_id
-
-    created = request("POST", "/categories", payload)
-    print(f"[CREATE] category {name} -> id={created['id']}")
-    return created
-
-
-def get_or_create_enumeration(
-    name: str,
-    description: str | None = None,
-) -> dict[str, Any]:
-    return get_or_create_by_name(
-        "/enumerations",
-        "/enumerations",
-        name,
-        {
-            "name": name,
-            "description": description,
-        },
-    )
-
-
-def get_or_create_enum_value(
-    enum_id: int,
-    value: str,
-    priority: int = 0,
-    description: str | None = None,
-) -> dict[str, Any]:
-    values = get_list(f"/enumerations/{enum_id}/values")
-
-    for item in values:
-        if item["item_type"] == "value" and item["value"] == value:
-            print(f"[SKIP] enum value exists: {value}")
-            return item
-
-    created = request(
-        "POST",
-        f"/enumerations/{enum_id}/values",
-        {
-            "item_type": "value",
-            "value": value,
-            "child_enum_id": None,
-            "priority": priority,
-            "description": description,
-        },
-    )
-    print(f"[CREATE] enum value {value} -> id={created['id']}")
-    return created
-
-
-def get_or_create_parameter(
-    code: str,
-    name: str,
-    parameter_type: str,
-    description: str | None = None,
-    unit_id: int | None = None,
-    enum_id: int | None = None,
-) -> dict[str, Any]:
-    parameters = get_list("/parameters")
-
-    for parameter in parameters:
-        if parameter["code"] == code:
-            print(f"[SKIP] parameter exists: {code}")
-            return parameter
-
-    payload = {
-        "code": code,
+def product(name: str, price: str, quantity: int, description: str, active: bool = True, **values: Any):
+    return {
         "name": name,
+        "price": price,
+        "quantity": quantity,
         "description": description,
-        "parameter_type": parameter_type,
-        "unit_id": unit_id,
-        "enum_id": enum_id,
+        "active": active,
+        "values": values,
     }
 
-    created = request("POST", "/parameters", payload)
-    print(f"[CREATE] parameter {code} -> id={created['id']}")
-    return created
+
+CATEGORIES = [
+    {
+        "code": "CPU", "name": "Процессоры",
+        "parameters": ["vendor", "socket", "cores", "threads", "base_frequency", "tdp", "release_date"],
+        "required": ["vendor", "socket", "cores", "threads", "base_frequency", "tdp"],
+        "products": [
+            product("AMD Ryzen 5 7600", "22990.00", 14, "Шестиядерный процессор Zen 4 для AM5", vendor="AMD", socket="AM5", cores=6, threads=12, base_frequency="3.8", tdp=65, release_date="2023-01-10T00:00:00"),
+            product("AMD Ryzen 7 7800X3D", "45990.00", 7, "Игровой процессор с 3D V-Cache", vendor="AMD", socket="AM5", cores=8, threads=16, base_frequency="4.2", tdp=120, release_date="2023-04-06T00:00:00"),
+            product("AMD Ryzen 9 7950X", "59990.00", 4, "Шестнадцатиядерный процессор для рабочих задач", vendor="AMD", socket="AM5", cores=16, threads=32, base_frequency="4.5", tdp=170, release_date="2022-09-27T00:00:00"),
+            product("AMD Ryzen 5 5600", "11990.00", 18, "Доступный процессор для платформы AM4", vendor="AMD", socket="AM4", cores=6, threads=12, base_frequency="3.5", tdp=65, release_date="2022-04-04T00:00:00"),
+            product("Intel Core i5-14600K", "31990.00", 9, "Процессор Raptor Lake Refresh с разблокированным множителем", vendor="Intel", socket="LGA1700", cores=14, threads=20, base_frequency="3.5", tdp=125, release_date="2023-10-17T00:00:00"),
+            product("Intel Core i7-14700K", "43990.00", 6, "Двадцатиядерный процессор для игр и создания контента", vendor="Intel", socket="LGA1700", cores=20, threads=28, base_frequency="3.4", tdp=125, release_date="2023-10-17T00:00:00"),
+            product("Intel Core Ultra 7 265K", "49990.00", 3, "Процессор Arrow Lake для новой платформы Intel", vendor="Intel", socket="LGA1851", cores=20, threads=20, base_frequency="3.9", tdp=125, release_date="2024-10-24T00:00:00", active=False),
+            product("AMD EPYC 9354", "389990.00", 2, "Серверный процессор Genoa с 32 ядрами", vendor="AMD", socket="SP5", cores=32, threads=64, base_frequency="3.25", tdp=280, release_date="2022-11-10T00:00:00"),
+        ],
+    },
+    {
+        "code": "GPU", "name": "Видеокарты",
+        "parameters": ["vendor", "gpu_memory", "memory_type", "interface", "length", "tdp", "release_date"],
+        "required": ["vendor", "gpu_memory", "memory_type", "interface", "length", "tdp"],
+        "products": [
+            product("NVIDIA GeForce RTX 4060", "36990.00", 12, "Компактная видеокарта для Full HD", vendor="NVIDIA", gpu_memory=8, memory_type="GDDR6", interface="PCIe 4.0 x16", length=240, tdp=115, release_date="2023-06-29T00:00:00"),
+            product("NVIDIA GeForce RTX 4070 SUPER", "74990.00", 8, "Видеокарта Ada Lovelace для 1440p", vendor="NVIDIA", gpu_memory=12, memory_type="GDDR6X", interface="PCIe 4.0 x16", length=280, tdp=220, release_date="2024-01-17T00:00:00"),
+            product("NVIDIA GeForce RTX 4080 SUPER", "119990.00", 3, "Видеокарта для 4K и трассировки лучей", vendor="NVIDIA", gpu_memory=16, memory_type="GDDR6X", interface="PCIe 4.0 x16", length=310, tdp=320, release_date="2024-01-31T00:00:00"),
+            product("NVIDIA GeForce RTX 5090", "299990.00", 1, "Флагманская видеокарта Blackwell", vendor="NVIDIA", gpu_memory=32, memory_type="GDDR7", interface="PCIe 5.0 x16", length=340, tdp=575, release_date="2025-01-30T00:00:00", active=False),
+            product("AMD Radeon RX 7600", "31990.00", 10, "Видеокарта RDNA 3 начального уровня", vendor="AMD", gpu_memory=8, memory_type="GDDR6", interface="PCIe 4.0 x16", length=245, tdp=165, release_date="2023-05-25T00:00:00"),
+            product("AMD Radeon RX 7800 XT", "59990.00", 7, "Видеокарта с 16 ГБ памяти для 1440p", vendor="AMD", gpu_memory=16, memory_type="GDDR6", interface="PCIe 4.0 x16", length=287, tdp=263, release_date="2023-09-06T00:00:00"),
+            product("AMD Radeon RX 7900 XTX", "99990.00", 4, "Флагманская видеокарта RDNA 3", vendor="AMD", gpu_memory=24, memory_type="GDDR6", interface="PCIe 4.0 x16", length=320, tdp=355, release_date="2022-12-13T00:00:00"),
+            product("NVIDIA RTX A4000", "89990.00", 2, "Профессиональный однослотовый графический адаптер", vendor="NVIDIA", gpu_memory=16, memory_type="GDDR6", interface="PCIe 4.0 x16", length=241, tdp=140, release_date="2021-04-12T00:00:00"),
+        ],
+    },
+    {
+        "code": "MB", "name": "Материнские платы",
+        "parameters": ["vendor", "socket", "form_factor", "memory_type", "memory_slots", "release_date"],
+        "required": ["vendor", "socket", "form_factor", "memory_type", "memory_slots"],
+        "products": [
+            product("ASUS ROG STRIX B650E-F GAMING WIFI", "24990.00", 8, "Плата AM5 с PCIe 5.0 и Wi-Fi", vendor="ASUS", socket="AM5", form_factor="ATX", memory_type="DDR5", memory_slots=4, release_date="2022-10-10T00:00:00"),
+            product("ASRock B650M Pro RS", "15990.00", 11, "Компактная плата для процессоров Ryzen", vendor="ASRock", socket="AM5", form_factor="Micro-ATX", memory_type="DDR5", memory_slots=4, release_date="2023-02-01T00:00:00"),
+            product("MSI MAG B760 TOMAHAWK WIFI", "21990.00", 6, "Плата LGA1700 с сильной подсистемой питания", vendor="MSI", socket="LGA1700", form_factor="ATX", memory_type="DDR5", memory_slots=4, release_date="2023-01-03T00:00:00"),
+            product("Gigabyte Z790 AORUS ELITE AX", "27990.00", 5, "Плата на Z790 с четырьмя слотами DDR5", vendor="Gigabyte", socket="LGA1700", form_factor="ATX", memory_type="DDR5", memory_slots=4, release_date="2022-10-20T00:00:00"),
+            product("ASUS ROG MAXIMUS Z890 HERO", "69990.00", 2, "Плата для Intel Core Ultra с расширенным охлаждением", vendor="ASUS", socket="LGA1851", form_factor="ATX", memory_type="DDR5", memory_slots=4, release_date="2024-10-24T00:00:00"),
+            product("Supermicro X13SEI-F", "64990.00", 2, "Серверная плата для Intel Xeon Scalable", vendor="Supermicro", socket="LGA4677", form_factor="SSI EEB", memory_type="DDR5", memory_slots=8, release_date="2023-01-10T00:00:00"),
+        ],
+    },
+    {
+        "code": "RAM", "name": "Оперативная память",
+        "parameters": ["vendor", "memory_type", "capacity", "frequency", "modules", "release_date"],
+        "required": ["vendor", "memory_type", "capacity", "frequency", "modules"],
+        "products": [
+            product("Kingston FURY Beast DDR5 32 ГБ", "10990.00", 20, "Комплект из двух модулей DDR5-5600", vendor="Kingston", memory_type="DDR5", capacity=32, frequency=5600, modules=2, release_date="2022-01-01T00:00:00"),
+            product("Corsair Vengeance DDR5 64 ГБ", "21990.00", 9, "Комплект 2×32 ГБ с частотой 6000 МГц", vendor="Corsair", memory_type="DDR5", capacity=64, frequency=6000, modules=2, release_date="2022-06-01T00:00:00"),
+            product("G.Skill Trident Z5 RGB DDR5 32 ГБ", "16990.00", 8, "Высокочастотный комплект DDR5-6400", vendor="G.Skill", memory_type="DDR5", capacity=32, frequency=6400, modules=2, release_date="2023-01-01T00:00:00"),
+            product("Crucial DDR4 16 ГБ", "5490.00", 25, "Два базовых модуля DDR4-3200", vendor="Crucial", memory_type="DDR4", capacity=16, frequency=3200, modules=2, release_date="2020-06-01T00:00:00"),
+            product("Kingston FURY Renegade DDR4 32 ГБ", "8990.00", 13, "Комплект DDR4-3600 для платформы AM4", vendor="Kingston", memory_type="DDR4", capacity=32, frequency=3600, modules=2, release_date="2021-03-01T00:00:00"),
+            product("Samsung ECC DDR5 64 ГБ", "24990.00", 4, "Серверный комплект памяти с коррекцией ошибок", vendor="Samsung", memory_type="DDR5", capacity=64, frequency=4800, modules=2, release_date="2022-11-01T00:00:00"),
+        ],
+    },
+    {
+        "code": "SSD", "name": "SSD-накопители",
+        "parameters": ["vendor", "capacity", "interface", "read_speed", "write_speed", "storage_form_factor", "release_date"],
+        "required": ["vendor", "capacity", "interface", "read_speed", "write_speed", "storage_form_factor"],
+        "products": [
+            product("Samsung 990 PRO 1 ТБ", "11990.00", 16, "NVMe SSD для системы и игр", vendor="Samsung", capacity=1024, interface="PCIe 4.0 x4", read_speed=7450, write_speed=6900, storage_form_factor="M.2 2280", release_date="2022-10-01T00:00:00"),
+            product("Samsung 990 PRO 2 ТБ", "19990.00", 10, "Ёмкий NVMe SSD с высокой скоростью записи", vendor="Samsung", capacity=2048, interface="PCIe 4.0 x4", read_speed=7450, write_speed=6900, storage_form_factor="M.2 2280", release_date="2022-10-01T00:00:00"),
+            product("WD Black SN850X 1 ТБ", "10990.00", 12, "Игровой SSD с контроллером PCIe 4.0", vendor="Western Digital", capacity=1024, interface="PCIe 4.0 x4", read_speed=7300, write_speed=6300, storage_form_factor="M.2 2280", release_date="2022-07-01T00:00:00"),
+            product("Kingston KC3000 2 ТБ", "16990.00", 7, "Производительный накопитель для рабочей станции", vendor="Kingston", capacity=2048, interface="PCIe 4.0 x4", read_speed=7000, write_speed=7000, storage_form_factor="M.2 2280", release_date="2021-11-01T00:00:00"),
+            product("Crucial T700 2 ТБ", "29990.00", 3, "SSD PCIe 5.0 с максимальной скоростью чтения", vendor="Crucial", capacity=2048, interface="PCIe 5.0 x4", read_speed=12400, write_speed=11800, storage_form_factor="M.2 2280", release_date="2023-05-30T00:00:00"),
+            product("Samsung 870 EVO 1 ТБ", "8990.00", 14, "SATA SSD для модернизации старого компьютера", vendor="Samsung", capacity=1024, interface="SATA III", read_speed=560, write_speed=530, storage_form_factor="2.5 дюйма", release_date="2020-12-01T00:00:00"),
+        ],
+    },
+    {
+        "code": "HDD", "name": "Жёсткие диски",
+        "parameters": ["vendor", "capacity", "interface", "storage_form_factor", "rpm", "release_date"],
+        "required": ["vendor", "capacity", "interface", "storage_form_factor", "rpm"],
+        "products": [
+            product("WD Blue 1 ТБ", "5990.00", 15, "Накопитель для домашнего компьютера", vendor="Western Digital", capacity=1024, interface="SATA III", storage_form_factor="3.5 дюйма", rpm=7200, release_date="2020-01-01T00:00:00"),
+            product("Seagate BarraCuda 2 ТБ", "7490.00", 13, "Универсальный HDD для документов и игр", vendor="Seagate", capacity=2048, interface="SATA III", storage_form_factor="3.5 дюйма", rpm=7200, release_date="2020-01-01T00:00:00"),
+            product("WD Red Plus 4 ТБ", "13990.00", 8, "Диск для домашнего или офисного NAS", vendor="Western Digital", capacity=4096, interface="SATA III", storage_form_factor="3.5 дюйма", rpm=5400, release_date="2021-01-01T00:00:00"),
+            product("Seagate Exos X18 18 ТБ", "39990.00", 3, "Корпоративный диск большой ёмкости", vendor="Seagate", capacity=18432, interface="SATA III", storage_form_factor="3.5 дюйма", rpm=7200, release_date="2020-09-01T00:00:00"),
+        ],
+    },
+    {
+        "code": "PSU", "name": "Блоки питания",
+        "parameters": ["vendor", "power", "efficiency", "form_factor", "release_date"],
+        "required": ["vendor", "power", "efficiency", "form_factor"],
+        "products": [
+            product("Corsair RM750e", "9990.00", 12, "Модульный блок питания для игровой сборки", vendor="Corsair", power=750, efficiency="80 PLUS Gold", form_factor="ATX", release_date="2023-02-01T00:00:00"),
+            product("Corsair RM850x", "14990.00", 8, "Модульный БП с тихим вентилятором", vendor="Corsair", power=850, efficiency="80 PLUS Gold", form_factor="ATX", release_date="2021-06-01T00:00:00"),
+            product("Seasonic Focus GX-1000", "19990.00", 4, "Киловаттный источник питания для мощной видеокарты", vendor="Seasonic", power=1000, efficiency="80 PLUS Gold", form_factor="ATX", release_date="2020-01-01T00:00:00"),
+            product("be quiet! Dark Power 13 1000W", "29990.00", 3, "Блок питания с сертификатом Titanium", vendor="be quiet!", power=1000, efficiency="80 PLUS Titanium", form_factor="ATX", release_date="2023-01-24T00:00:00"),
+            product("Cooler Master MWE 650 Bronze", "6490.00", 17, "Доступный БП для офисной или игровой системы", vendor="Cooler Master", power=650, efficiency="80 PLUS Bronze", form_factor="ATX", release_date="2020-01-01T00:00:00"),
+            product("SilverStone SX650-G", "12990.00", 5, "Компактный блок питания формата SFX", vendor="SilverStone", power=650, efficiency="80 PLUS Gold", form_factor="SFX", release_date="2019-06-01T00:00:00"),
+        ],
+    },
+    {
+        "code": "CASE", "name": "Корпуса",
+        "parameters": ["vendor", "form_factor", "max_gpu_length", "release_date"],
+        "required": ["vendor", "form_factor", "max_gpu_length"],
+        "products": [
+            product("Fractal Design North", "14990.00", 6, "Корпус ATX с деревянными элементами", vendor="Fractal Design", form_factor="ATX", max_gpu_length=355, release_date="2022-12-07T00:00:00"),
+            product("Lian Li Lancool 216", "11990.00", 7, "Корпус с двумя 160-мм вентиляторами", vendor="Lian Li", form_factor="E-ATX", max_gpu_length=392, release_date="2022-11-01T00:00:00"),
+            product("NZXT H5 Flow", "9990.00", 10, "Корпус среднего размера с сетчатой передней панелью", vendor="NZXT", form_factor="ATX", max_gpu_length=365, release_date="2022-05-01T00:00:00"),
+            product("Cooler Master NR200P", "10990.00", 4, "Корпус Mini-ITX для компактной сборки", vendor="Cooler Master", form_factor="Mini-ITX", max_gpu_length=330, release_date="2020-07-01T00:00:00"),
+            product("be quiet! Pure Base 500DX", "11990.00", 8, "Корпус ATX с подсветкой и тремя вентиляторами", vendor="be quiet!", form_factor="ATX", max_gpu_length=369, release_date="2020-04-01T00:00:00"),
+        ],
+    },
+    {
+        "code": "COOLING", "name": "Охлаждение процессоров",
+        "parameters": ["vendor", "cooling_type", "tdp", "height", "radiator_size", "release_date"],
+        "required": ["vendor", "cooling_type", "tdp"],
+        "products": [
+            product("Noctua NH-D15", "12990.00", 5, "Двухбашенный воздушный кулер", vendor="Noctua", cooling_type="Воздушное", tdp=250, height=165, release_date="2014-04-01T00:00:00"),
+            product("Deepcool AK400", "3990.00", 18, "Компактная башня с четырьмя тепловыми трубками", vendor="Deepcool", cooling_type="Воздушное", tdp=220, height=155, release_date="2022-01-01T00:00:00"),
+            product("be quiet! Dark Rock 4", "8990.00", 7, "Тихий кулер для производительного процессора", vendor="be quiet!", cooling_type="Воздушное", tdp=200, height=163, release_date="2018-02-01T00:00:00"),
+            product("Corsair iCUE H100i RGB ELITE", "13990.00", 6, "Необслуживаемая СЖО с радиатором 240 мм", vendor="Corsair", cooling_type="Необслуживаемая СЖО", tdp=300, radiator_size=240, release_date="2022-03-01T00:00:00"),
+            product("Arctic Liquid Freezer III 360", "14990.00", 4, "СЖО с радиатором 360 мм и дополнительным вентилятором VRM", vendor="Arctic", cooling_type="Необслуживаемая СЖО", tdp=350, radiator_size=360, release_date="2024-01-01T00:00:00"),
+        ],
+    },
+]
 
 
-def assign_parameter_to_category(
-    category_id: int,
-    parameter_id: int,
-    priority: int,
-    is_required: bool = True,
-    min_value: float | None = None,
-    max_value: float | None = None,
-) -> dict[str, Any]:
-    current = get_list(f"/categories/{category_id}/parameters")
+class SeedError(RuntimeError):
+    pass
 
-    for item in current:
-        if item["parameter_id"] == parameter_id:
-            print(
-                f"[SKIP] category parameter exists: "
-                f"category={category_id}, parameter={parameter_id}"
+
+class ApiClient:
+    def __init__(self, base_url: str, username: str, password: str, timeout: float):
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.token = ""
+        self.username = username
+        self.password = password
+
+    def request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> Any:
+        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        request = Request(
+            f"{self.base_url}{path}",
+            method=method,
+            headers=headers,
+            data=json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None,
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                body = response.read()
+        except HTTPError as error:
+            body = error.read().decode(errors="replace")
+            try:
+                detail = json.loads(body).get("detail", body)
+            except json.JSONDecodeError:
+                detail = body
+            raise SeedError(f"{method} {path}: HTTP {error.code}: {detail}") from error
+        except URLError as error:
+            raise SeedError(f"Не удалось подключиться к {self.base_url}: {error.reason}") from error
+        return json.loads(body) if body else None
+
+    def login(self) -> None:
+        result = self.request("POST", "/auth/login", {
+            "username": self.username,
+            "password": self.password,
+        })
+        self.token = result["access_token"]
+
+
+class DemoSeeder:
+    def __init__(self, client: ApiClient):
+        self.client = client
+        self.created: Counter[str] = Counter()
+        self.skipped: Counter[str] = Counter()
+        self.units: dict[str, dict[str, Any]] = {}
+        self.enumerations: dict[str, dict[str, Any]] = {}
+        self.enum_values: dict[str, dict[str, Any]] = {}
+        self.parameters = {item["code"]: item for item in PARAMETERS}
+        self.categories: dict[str, dict[str, Any]] = {}
+        self.products: dict[tuple[int, str], dict[str, Any]] = {}
+
+    def run(self) -> None:
+        root = self.client.request("GET", "/database/tree")
+        if root.get("parent_id") is not None:
+            raise SeedError("Маршрут /database/tree не вернул корневую категорию")
+        self._load_existing()
+        self._seed_units()
+        self._seed_enumerations()
+        self._seed_categories(root["id"])
+        self._seed_parameters()
+        self._seed_assignments()
+        self._seed_products()
+        info = self.client.request("GET", "/database/info")
+        expected_products = sum(len(category["products"]) for category in CATEGORIES)
+        print("\nНаполнение завершено.")
+        print(f"Создано: {dict(self.created)}")
+        print(f"Уже существовало: {dict(self.skipped)}")
+        print(
+            f"Каталог: {info['categories_count']} категорий с корнем, "
+            f"{info['products_count']} изделий, "
+            f"{info['parameter_values_count']} значений параметров. "
+            f"Демонстрационный набор содержит {expected_products} изделий."
+        )
+
+    def _load_existing(self) -> None:
+        for unit in self.client.request("GET", "/database/measurement-units"):
+            self.units[f"existing:{unit['full_name'].casefold()}"] = unit
+        for enumeration in self.client.request("GET", "/database/enumerations"):
+            self.enumerations[f"existing:{enumeration['name'].casefold()}"] = enumeration
+        for parameter in self.client.request("GET", "/database/parameters"):
+            self.parameters[f"existing:{parameter['code'].casefold()}"] = parameter
+        for category in self.client.request("GET", "/database/categories"):
+            self.categories[f"existing:{category['code'].casefold()}"] = category
+        offset = 0
+        while True:
+            page = self.client.request("POST", "/database/products/search", {
+                "filters": [], "limit": 100, "offset": offset, "sort": "default",
+            })
+            for item in page["items"]:
+                self.products[(item["category_id"], item["name"].casefold())] = item
+            offset += len(page["items"])
+            if offset >= page["total"] or not page["items"]:
+                break
+
+    def _seed_units(self) -> None:
+        for key, full_name, short_name, description in UNITS:
+            existing = self.units.get(f"existing:{full_name.casefold()}")
+            if existing is not None:
+                if existing["short_name"] != short_name:
+                    raise SeedError(f"Единица «{full_name}» уже существует с другим сокращением")
+                self.units[key] = existing
+                self.skipped["units"] += 1
+                continue
+            unit = self.client.request("POST", "/database/measurement-units", {
+                "full_name": full_name, "short_name": short_name, "description": description,
+            })
+            self.units[key] = unit
+            self.created["units"] += 1
+        print(f"Единицы измерения: {len(UNITS)}")
+
+    def _seed_enumerations(self) -> None:
+        for key, name, values in ENUMERATIONS:
+            enumeration = self.enumerations.get(f"existing:{name.casefold()}")
+            if enumeration is None:
+                enumeration = self.client.request("POST", "/database/enumerations", {
+                    "name": name, "description": "Справочник демонстрационного каталога",
+                })
+                self.created["enumerations"] += 1
+            else:
+                self.skipped["enumerations"] += 1
+            self.enumerations[key] = enumeration
+            existing_values = self.client.request(
+                "GET", f"/database/enumerations/{enumeration['id']}/values"
             )
-            return item
+            values_by_name = {
+                item["value"].casefold(): item
+                for item in existing_values
+                if item["item_type"] == "value" and item["value"] is not None
+            }
+            for priority, value in enumerate(values, start=1):
+                enum_value = values_by_name.get(value.casefold())
+                if enum_value is None:
+                    enum_value = self.client.request(
+                        "POST", f"/database/enumerations/{enumeration['id']}/values", {
+                            "item_type": "value", "value": value, "child_enum_id": None,
+                            "priority": priority * 10, "description": None,
+                        },
+                    )
+                    self.created["enumeration_values"] += 1
+                else:
+                    self.skipped["enumeration_values"] += 1
+                if value.casefold() in self.enum_values:
+                    raise SeedError(f"Неоднозначное значение перечисления «{value}»")
+                self.enum_values[value.casefold()] = enum_value
 
-    created = request(
-        "POST",
-        f"/categories/{category_id}/parameters",
-        {
-            "parameter_id": parameter_id,
-            "priority": priority,
-            "is_required": is_required,
-            "min_value": min_value,
-            "max_value": max_value,
-        },
-    )
-    print(
-        f"[CREATE] category parameter "
-        f"category={category_id}, parameter={parameter_id}"
-    )
-    return created
+        parent = self.enumerations["form_factors"]
+        child = self.enumerations["server_form_factors"]
+        parent_values = self.client.request(
+            "GET", f"/database/enumerations/{parent['id']}/values"
+        )
+        if any(
+            item["item_type"] == "enum" and item["child_enum_id"] == child["id"]
+            for item in parent_values
+        ):
+            self.skipped["nested_enumerations"] += 1
+        else:
+            self.client.request("POST", f"/database/enumerations/{parent['id']}/values", {
+                "item_type": "enum", "value": None, "child_enum_id": child["id"],
+                "priority": 100, "description": "Серверные размеры плат",
+            })
+            self.created["nested_enumerations"] += 1
+        print(f"Перечисления: {len(ENUMERATIONS)}, включая вложенное серверное")
+
+    def _seed_categories(self, root_id: int) -> None:
+        for position, definition in enumerate(CATEGORIES, start=1):
+            existing = self.categories.get(f"existing:{definition['code'].casefold()}")
+            if existing is not None:
+                if existing["name"] != definition["name"]:
+                    raise SeedError(
+                        f"Категория {definition['code']} уже существует с именем «{existing['name']}»"
+                    )
+                category = existing
+                self.skipped["categories"] += 1
+            else:
+                category = self.client.request("POST", "/database/categories", {
+                    "name": definition["name"], "code": definition["code"],
+                    "parent_id": root_id, "sort_order": position * 10,
+                    "quantity_unit_id": self.units["pieces"]["id"],
+                })
+                self.created["categories"] += 1
+            self.categories[definition["code"]] = category
+        print(f"Категории: {len(CATEGORIES)}")
+
+    def _seed_parameters(self) -> None:
+        for definition in PARAMETERS:
+            code = definition["code"]
+            parameter = self.parameters.get(f"existing:{code.casefold()}")
+            expected_unit_id = self.units[definition["unit"]]["id"] if "unit" in definition else None
+            expected_enum_id = self.enumerations[definition["enum"]]["id"] if "enum" in definition else None
+            if parameter is not None:
+                actual = (
+                    parameter["parameter_type"], parameter["unit_id"], parameter["enum_id"],
+                )
+                expected = (definition["type"], expected_unit_id, expected_enum_id)
+                if actual != expected:
+                    raise SeedError(
+                        f"Параметр «{code}» существует с несовместимой конфигурацией: "
+                        f"ожидалось {expected}, получено {actual}"
+                    )
+                self.parameters[code] = {**definition, **parameter}
+                self.skipped["parameters"] += 1
+                continue
+            parameter = self.client.request("POST", "/database/parameters", {
+                "code": code, "name": definition["name"],
+                "description": definition.get("description"),
+                "parameter_type": definition["type"],
+                "unit_id": expected_unit_id, "enum_id": expected_enum_id,
+            })
+            self.parameters[code] = {**definition, **parameter}
+            self.created["parameters"] += 1
+        print(f"Параметры: {len(PARAMETERS)}")
+
+    def _seed_assignments(self) -> None:
+        for category_definition in CATEGORIES:
+            category = self.categories[category_definition["code"]]
+            assignments = self.client.request(
+                "GET", f"/database/categories/{category['id']}/parameters"
+            )
+            assigned = {item["parameter_id"] for item in assignments}
+            required = set(category_definition["required"])
+            for position, code in enumerate(category_definition["parameters"], start=1):
+                parameter = self.parameters[code]
+                if parameter["id"] in assigned:
+                    self.skipped["category_parameters"] += 1
+                    continue
+                definition = self.parameters[code]
+                self.client.request("POST", f"/database/categories/{category['id']}/parameters", {
+                    "parameter_id": parameter["id"], "priority": position * 10,
+                    "is_required": code in required,
+                    "min_value": definition.get("min"), "max_value": definition.get("max"),
+                })
+                self.created["category_parameters"] += 1
+        print("Назначения параметров готовы")
+
+    def _seed_products(self) -> None:
+        for category_definition in CATEGORIES:
+            category = self.categories[category_definition["code"]]
+            for definition in category_definition["products"]:
+                key = (category["id"], definition["name"].casefold())
+                if key in self.products:
+                    self.skipped["products"] += 1
+                    continue
+                parameter_values = []
+                for code, value in definition["values"].items():
+                    parameter = self.parameters[code]
+                    item = {"parameter_id": parameter["id"]}
+                    if parameter["type"] == "enum":
+                        enum_value = self.enum_values.get(str(value).casefold())
+                        if enum_value is None:
+                            raise SeedError(f"Не найдено значение «{value}» для параметра «{code}»")
+                        item["enum_value_id"] = enum_value["id"]
+                    elif parameter["type"] == "integer":
+                        item["val_int"] = int(value)
+                    elif parameter["type"] == "real":
+                        item["val_real"] = str(value)
+                    elif parameter["type"] == "datetime":
+                        item["val_datetime"] = value
+                    else:
+                        item["val_str"] = str(value)
+                    parameter_values.append(item)
+                created = self.client.request("POST", "/database/products", {
+                    "category_id": category["id"], "name": definition["name"],
+                    "price": definition["price"], "quantity": definition["quantity"],
+                    "description": definition["description"],
+                    "parameter_values": parameter_values,
+                })
+                self.products[key] = created
+                self.created["products"] += 1
+                if definition["active"]:
+                    self.client.request("PATCH", f"/database/products/{created['id']}/status", {
+                        "status": "active",
+                    })
+                    self.created["activations"] += 1
+            print(f"{category_definition['name']}: {len(category_definition['products'])} изделий")
 
 
-def get_or_create_product(
-    name: str,
-    category_id: int,
-    price: float,
-    quantity: int,
-    description: str | None = None,
-) -> dict[str, Any]:
-    products = get_list("/products")
-
-    for product in products:
-        if product["name"] == name and product["category_id"] == category_id:
-            print(f"[SKIP] product exists: {name}")
-            return product
-
-    created = request(
-        "POST",
-        "/products",
-        {
-            "name": name,
-            "category_id": category_id,
-            "price": price,
-            "quantity": quantity,
-            "description": description,
-            "parameter_values": [],
-        },
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Наполнить каталог МиСПрИС демонстрационными данными через HTTP API",
     )
-    print(f"[CREATE] product {name} -> id={created['id']}")
-    return created
+    parser.add_argument(
+        "--base-url",
+        default=os.getenv("DEMO_SEED_BASE_URL", "http://127.0.0.1:8000"),
+        help="Адрес приложения без /database (по умолчанию %(default)s или DEMO_SEED_BASE_URL)",
+    )
+    parser.add_argument(
+        "--username", default=os.getenv("ADMIN_USERNAME", "admin"),
+        help="Логин администратора (по умолчанию ADMIN_USERNAME)",
+    )
+    parser.add_argument(
+        "--password", default=os.getenv("ADMIN_PASSWORD", "admin"),
+        help="Пароль администратора (по умолчанию ADMIN_PASSWORD)",
+    )
+    parser.add_argument("--timeout", type=float, default=30.0, help="Таймаут HTTP-запроса в секундах")
+    return parser.parse_args(argv)
 
 
-def set_product_parameter(
-    product_id: int,
-    parameter_id: int,
-    **value,
-) -> dict[str, Any]:
-    saved = request(
-        "PUT",
-        f"/products/{product_id}/parameters/{parameter_id}",
-        value,
-    )
-    print(
-        f"[SET] product={product_id}, parameter={parameter_id}, value={value}"
-    )
-    return saved
-
-
-def main():
-    print("[INIT] create tables")
-    request("POST", "/tables/create")
-
-    info = request("GET", "/info")
-    root_id = info["root_category_id"]
-    print(f"[INFO] root_category_id={root_id}")
-
-    # 1. Units
-    unit_ghz = get_or_create_unit("Гигагерц", "ГГц", "Частота процессора")
-    unit_watt = get_or_create_unit("Ватт", "Вт", "Потребляемая мощность")
-    unit_gb = get_or_create_unit("Гигабайт", "ГБ", "Объем памяти")
-    unit_nm = get_or_create_unit("Нанометр", "нм", "Технологический процесс")
-
-    # 2. Enumerations
-    enum_cpu_vendor = get_or_create_enumeration(
-        "Производитель процессора",
-        "Допустимые производители CPU",
-    )
-    enum_gpu_memory = get_or_create_enumeration(
-        "Тип видеопамяти",
-        "Допустимые типы памяти видеокарт",
-    )
-    enum_socket = get_or_create_enumeration(
-        "Сокет процессора",
-        "Сокеты CPU",
-    )
-
-    # 3. Enumeration values
-    amd = get_or_create_enum_value(enum_cpu_vendor["id"], "AMD", 10)
-    intel = get_or_create_enum_value(enum_cpu_vendor["id"], "Intel", 20)
-
-    gddr6 = get_or_create_enum_value(enum_gpu_memory["id"], "GDDR6", 10)
-    gddr6x = get_or_create_enum_value(enum_gpu_memory["id"], "GDDR6X", 20)
-
-    am5 = get_or_create_enum_value(enum_socket["id"], "AM5", 10)
-    lga1700 = get_or_create_enum_value(enum_socket["id"], "LGA1700", 20)
-
-    # 4. Categories
-    cpu_category = get_or_create_category("Процессоры", root_id)
-    gpu_category = get_or_create_category("Видеокарты", root_id)
-    motherboard_category = get_or_create_category("Материнские платы", root_id)
-
-    # 5. Parameters
-    p_cpu_vendor = get_or_create_parameter(
-        code="cpu_vendor",
-        name="Производитель процессора",
-        parameter_type="enum",
-        enum_id=enum_cpu_vendor["id"],
-    )
-
-    p_socket = get_or_create_parameter(
-        code="socket",
-        name="Сокет",
-        parameter_type="enum",
-        enum_id=enum_socket["id"],
-    )
-
-    p_base_frequency = get_or_create_parameter(
-        code="base_frequency",
-        name="Базовая частота",
-        parameter_type="real",
-        unit_id=unit_ghz["id"],
-    )
-
-    p_tdp = get_or_create_parameter(
-        code="tdp",
-        name="TDP",
-        parameter_type="integer",
-        unit_id=unit_watt["id"],
-    )
-
-    p_tech_process = get_or_create_parameter(
-        code="tech_process",
-        name="Техпроцесс",
-        parameter_type="integer",
-        unit_id=unit_nm["id"],
-    )
-
-    p_gpu_memory_type = get_or_create_parameter(
-        code="gpu_memory_type",
-        name="Тип видеопамяти",
-        parameter_type="enum",
-        enum_id=enum_gpu_memory["id"],
-    )
-
-    p_gpu_memory_size = get_or_create_parameter(
-        code="gpu_memory_size",
-        name="Объем видеопамяти",
-        parameter_type="integer",
-        unit_id=unit_gb["id"],
-    )
-
-    # 6. Category parameters
-    assign_parameter_to_category(cpu_category["id"], p_cpu_vendor["id"], 10)
-    assign_parameter_to_category(cpu_category["id"], p_socket["id"], 20)
-    assign_parameter_to_category(
-        cpu_category["id"],
-        p_base_frequency["id"],
-        30,
-        min_value=1.0,
-        max_value=8.0,
-    )
-    assign_parameter_to_category(
-        cpu_category["id"],
-        p_tdp["id"],
-        40,
-        min_value=1,
-        max_value=300,
-    )
-    assign_parameter_to_category(
-        cpu_category["id"],
-        p_tech_process["id"],
-        50,
-        min_value=1,
-        max_value=100,
-    )
-
-    assign_parameter_to_category(gpu_category["id"], p_gpu_memory_type["id"], 10)
-    assign_parameter_to_category(
-        gpu_category["id"],
-        p_gpu_memory_size["id"],
-        20,
-        min_value=1,
-        max_value=128,
-    )
-    assign_parameter_to_category(
-        gpu_category["id"],
-        p_tdp["id"],
-        30,
-        min_value=1,
-        max_value=600,
-    )
-
-    # 7. Products
-    ryzen_7600x = get_or_create_product(
-        name="AMD Ryzen 5 7600X",
-        category_id=cpu_category["id"],
-        price=25990.00,
-        quantity=12,
-        description="6 ядер, 12 потоков, архитектура Zen 4",
-    )
-
-    intel_13600k = get_or_create_product(
-        name="Intel Core i5-13600K",
-        category_id=cpu_category["id"],
-        price=31990.00,
-        quantity=8,
-        description="14 ядер, 20 потоков, Raptor Lake",
-    )
-
-    rtx_4070 = get_or_create_product(
-        name="NVIDIA GeForce RTX 4070",
-        category_id=gpu_category["id"],
-        price=67990.00,
-        quantity=5,
-        description="Видеокарта среднего-высокого класса",
-    )
-
-    rx_7800_xt = get_or_create_product(
-        name="AMD Radeon RX 7800 XT",
-        category_id=gpu_category["id"],
-        price=59990.00,
-        quantity=6,
-        description="Видеокарта на архитектуре RDNA 3",
-    )
-
-    # 8. Product parameter values
-    set_product_parameter(
-        ryzen_7600x["id"],
-        p_cpu_vendor["id"],
-        enum_value_id=amd["id"],
-    )
-    set_product_parameter(
-        ryzen_7600x["id"],
-        p_socket["id"],
-        enum_value_id=am5["id"],
-    )
-    set_product_parameter(
-        ryzen_7600x["id"],
-        p_base_frequency["id"],
-        val_real=4.7,
-    )
-    set_product_parameter(
-        ryzen_7600x["id"],
-        p_tdp["id"],
-        val_int=105,
-    )
-    set_product_parameter(
-        ryzen_7600x["id"],
-        p_tech_process["id"],
-        val_int=5,
-    )
-
-    set_product_parameter(
-        intel_13600k["id"],
-        p_cpu_vendor["id"],
-        enum_value_id=intel["id"],
-    )
-    set_product_parameter(
-        intel_13600k["id"],
-        p_socket["id"],
-        enum_value_id=lga1700["id"],
-    )
-    set_product_parameter(
-        intel_13600k["id"],
-        p_base_frequency["id"],
-        val_real=3.5,
-    )
-    set_product_parameter(
-        intel_13600k["id"],
-        p_tdp["id"],
-        val_int=125,
-    )
-    set_product_parameter(
-        intel_13600k["id"],
-        p_tech_process["id"],
-        val_int=10,
-    )
-
-    set_product_parameter(
-        rtx_4070["id"],
-        p_gpu_memory_type["id"],
-        enum_value_id=gddr6x["id"],
-    )
-    set_product_parameter(
-        rtx_4070["id"],
-        p_gpu_memory_size["id"],
-        val_int=12,
-    )
-    set_product_parameter(
-        rtx_4070["id"],
-        p_tdp["id"],
-        val_int=200,
-    )
-
-    set_product_parameter(
-        rx_7800_xt["id"],
-        p_gpu_memory_type["id"],
-        enum_value_id=gddr6["id"],
-    )
-    set_product_parameter(
-        rx_7800_xt["id"],
-        p_gpu_memory_size["id"],
-        val_int=16,
-    )
-    set_product_parameter(
-        rx_7800_xt["id"],
-        p_tdp["id"],
-        val_int=263,
-    )
-
-    print("[DONE] seed completed")
-
-    print("\nПроверка:")
-    print(f"{BASE_URL}/tree")
-    print(f"{BASE_URL}/categories/{cpu_category['id']}/products-with-parameters")
-    print(f"{BASE_URL}/categories/{gpu_category['id']}/products-with-parameters")
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.timeout <= 0:
+        raise SeedError("Таймаут должен быть положительным")
+    client = ApiClient(args.base_url, args.username, args.password, args.timeout)
+    print(f"Подключение к {client.base_url}")
+    client.login()
+    print("Вход администратора выполнен. Существующие записи не перезаписываются.")
+    DemoSeeder(client).run()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        raise SystemExit(main())
+    except SeedError as error:
+        print(f"Ошибка наполнения: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

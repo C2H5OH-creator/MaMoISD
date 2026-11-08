@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.api.schemas.common import NumericValue
+from src.api.schemas.measurement_units import MeasurementUnitResponse
 
 ProductKind = Literal["material", "part", "component", "assembly", "complex", "service"]
 ProductVersionStatus = Literal["draft", "approved"]
@@ -133,3 +134,29 @@ class SpecificationChangeCreateRequest(BaseModel):
 class SpecificationChangeResponse(SpecificationChangeCreateRequest):
     id: int
     created_at: datetime
+
+
+# Результаты обхода могут быть точнее и больше исходных Numeric(18,6)/Money.
+# Здесь нельзя ограничивать их шестью знаками или округлять суммы до копеек.
+BomCalculatedValue = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+
+
+class BomProductResponse(BaseModel):
+    id: int
+    name: str
+    designation: str = Field(description="Техническое обозначение PRD-<id>; отдельного поля обозначения в каталоге нет")
+    category_id: int
+    product_kind: ProductKind
+
+
+class BomTreeItemResponse(BomItemResponse):
+    root_version_id: int
+    level: int = Field(ge=1)
+    path: list[int] = Field(description="Путь идентификаторов позиций от корня; уникален для каждого вхождения")
+    version_path: list[int] = Field(description="Корневая версия и версии компонентов вдоль пути")
+    product: BomProductResponse
+    unit: MeasurementUnitResponse
+    calculated_quantity: BomCalculatedValue
+    unit_price: BomCalculatedValue
+    line_cost: BomCalculatedValue
+    is_leaf: bool

@@ -2,6 +2,7 @@ from src.api.schemas.bom import (
     BomChangeReasonRequest,
     BomItemCreateRequest,
     BomItemResponse,
+    BomTreeItemResponse,
     BomItemUpdateRequest,
     ProductVersionCreateRequest,
     ProductVersionResponse,
@@ -62,6 +63,7 @@ from src.api.schemas.products import (
 )
 
 __all__ = [
+    "BomTreeItemResponse",
     "BomChangeReasonRequest",
     "BomItemCreateRequest",
     "BomItemResponse",

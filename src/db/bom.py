@@ -31,7 +31,7 @@ async def _version(session: AsyncSession, version_id: int, *, editable: bool = F
     return row
 
 
-async def _validate_item(session: AsyncSession, parent, item: dict[str, object]) -> None:
+async def _validate_item(session: AsyncSession, parent, item: dict[str, object], *, previous=None) -> None:
     component = await _version(session, int(item["component_version_id"]))
     if component["product_id"] == parent["product_id"]:
         raise TreeError("Спецификация не может включать само изделие, в том числе другую его версию")
@@ -40,7 +40,7 @@ async def _validate_item(session: AsyncSession, parent, item: dict[str, object])
     )) is None:
         raise TreeError(f"Единица измерения с id={item['unit_id']} не найдена")
     # Происхождение не назначается вручную: его будет устанавливать CREATE_MODIFICATION.
-    if item.get("is_base"):
+    if item.get("is_base") and not (previous is not None and previous["is_base"]):
         raise TreeError("Признак базовой позиции задаётся только при создании модификации")
 
 
@@ -64,12 +64,15 @@ async def create_product_version(*, product_id: int, items: list[dict[str, objec
         if await session.scalar(select(products_table.c.id).where(products_table.c.id == product_id)) is None:
             raise TreeError(f"Изделие с id={product_id} не найдено")
         if base_version_id is not None:
-            raise TreeError("Создание модификаций будет доступно на отдельном этапе")
+            raise TreeError("Создавайте модификацию через отдельную команду создания изделия")
+        inherited_base = await session.scalar(select(product_versions_table.c.base_version_id).where(
+            product_versions_table.c.product_id == product_id,
+        ).order_by(product_versions_table.c.version_number.desc()).limit(1))
         number = (await session.scalar(select(func.max(product_versions_table.c.version_number)).where(
             product_versions_table.c.product_id == product_id,
         )) or 0) + 1
         row = (await session.execute(insert(product_versions_table).values(
-            product_id=product_id, version_number=number,
+            product_id=product_id, version_number=number, base_version_id=inherited_base,
         ).returning(product_versions_table))).mappings().one()
         operations = []
         for item in items:
@@ -145,7 +148,8 @@ async def update_bom_item(item_id: int, *, item: dict[str, object], reason: str)
         await _lock(session)
         before = await _item(session, item_id)
         parent = await _version(session, before["parent_version_id"], editable=True)
-        await _validate_item(session, parent, item)
+        await _validate_item(session, parent, item, previous=before)
+        item = {**item, "is_base": before["is_base"]}
         row = (await session.execute(update(bom_items_table).where(bom_items_table.c.id == item_id)
                                      .values(**item).returning(bom_items_table))).mappings().one()
         if _snapshot(before) != _snapshot(row):
@@ -217,6 +221,23 @@ async def find_bom(product_id: int, *, version_id: int | None = None,
     return result
 
 
+async def _copy_bom_items(session: AsyncSession, source_id: int, target_id: int,
+                          *, mark_base: bool = False) -> list[dict[str, object]]:
+    items = (await session.execute(select(bom_items_table).where(
+        bom_items_table.c.parent_version_id == source_id,
+    ).order_by(bom_items_table.c.position))).mappings().all()
+    operations = []
+    for item in items:
+        fields = {key: item[key] for key in (
+            "component_version_id", "quantity", "for_quantity", "unit_id", "position", "is_base",
+        )}
+        if mark_base:
+            fields["is_base"] = True
+        await session.execute(insert(bom_items_table).values(parent_version_id=target_id, **fields))
+        operations.append({"operation": "add", "after": _snapshot(fields)})
+    return operations
+
+
 async def create_draft_from_version(version_id: int, *, reason: str) -> dict[str, object]:
     async with get_session_factory()() as session:
         await _lock(session)
@@ -230,16 +251,8 @@ async def create_draft_from_version(version_id: int, *, reason: str) -> dict[str
             product_id=source["product_id"], version_number=number, source_version_id=version_id,
             base_version_id=source["base_version_id"],
         ).returning(product_versions_table))).mappings().one()
-        source_items = (await session.execute(select(bom_items_table).where(
-            bom_items_table.c.parent_version_id == version_id,
-        ).order_by(bom_items_table.c.position))).mappings().all()
         operations = [{"operation": "clone", "source_version_id": version_id}]
-        for item in source_items:
-            fields = {key: item[key] for key in (
-                "component_version_id", "quantity", "for_quantity", "unit_id", "position", "is_base",
-            )}
-            await session.execute(insert(bom_items_table).values(parent_version_id=row["id"], **fields))
-            operations.append({"operation": "add", "after": _snapshot(item)})
+        operations.extend(await _copy_bom_items(session, version_id, row["id"]))
         await _record_change(session, row["id"], reason, "Создан черновик на основе утверждённой версии", operations)
         result = dict(row)
         await session.commit()

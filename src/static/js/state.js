@@ -43,6 +43,11 @@ export const state = {
 };
 
 export const els = {
+  bomModificationForm: document.querySelector("#bomModificationForm"),
+  bomBaseInfo: document.querySelector("#bomBaseInfo"),
+  bomBaseLabel: document.querySelector("#bomBaseLabel"),
+  bomBaseLink: document.querySelector("#bomBaseLink"),
+
   bomCloneVersion: document.querySelector("#bomCloneVersion"),
   bomApproveVersion: document.querySelector("#bomApproveVersion"),
   bomNoteForm: document.querySelector("#bomNoteForm"),

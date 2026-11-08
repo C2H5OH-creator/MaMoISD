@@ -7,11 +7,13 @@ from src.api.schemas.common import NumericValue
 from src.api.errors import _raise_tree_error
 from src.api.schemas import (
     BomCalculateRequest, BomCalculateResponse, ProductChangeResponse, RegisterChangeRequest,
+    ModificationCreateRequest, ModificationCreateResponse,
     BomChangeReasonRequest, BomItemCreateRequest, BomItemResponse, BomItemUpdateRequest, BomTreeItemResponse,
     MessageResponse, ProductVersionCreateRequest, ProductVersionResponse, SpecificationChangeResponse,
 )
 from src.db import TreeError
 from src.db.bom_calculation import calculate_bom
+from src.db.modifications import create_modification
 from src.db.bom import (
     create_bom_item, create_product_version, delete_bom_item, find_bom, get_product_version,
     approve_product_version, create_draft_from_version, list_product_changes, register_change,
@@ -160,5 +162,15 @@ async def register_change_endpoint(version_id: int, payload: RegisterChangeReque
 async def product_changes_endpoint(product_id: int) -> list[dict[str, object]]:
     try:
         return await list_product_changes(product_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.post("/product-versions/{base_version_id}/modifications", response_model=ModificationCreateResponse,
+                 status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)],
+                 summary="Создать отдельное изделие-модификацию с копией базового состава")
+async def create_modification_endpoint(base_version_id: int, payload: ModificationCreateRequest) -> dict[str, object]:
+    try:
+        return await create_modification(base_version_id, **payload.model_dump())
     except TreeError as exc:
         _raise_tree_error(exc)

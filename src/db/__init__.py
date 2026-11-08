@@ -1,3 +1,4 @@
+from src.db.modifications import create_modification
 from src.db.bom_calculation import calculate_bom
 from src.db.bom import (
     approve_product_version,
@@ -101,6 +102,7 @@ from src.db.schema import (
 from src.db.tree import get_database_summary, get_tree
 
 __all__ = [
+    "create_modification",
     "approve_product_version",
     "create_draft_from_version",
     "list_product_changes",

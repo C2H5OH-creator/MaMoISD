@@ -1,3 +1,4 @@
+from src.api.schemas.modifications import ModificationCreateRequest, ModificationCreateResponse
 from src.api.schemas.bom import (
     ProductChangeResponse,
     RegisterChangeRequest,
@@ -67,6 +68,8 @@ from src.api.schemas.products import (
 )
 
 __all__ = [
+    "ModificationCreateRequest",
+    "ModificationCreateResponse",
     "ProductChangeResponse",
     "RegisterChangeRequest",
     "BomCalculateRequest",

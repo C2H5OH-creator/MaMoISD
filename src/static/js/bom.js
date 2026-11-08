@@ -1,3 +1,4 @@
+import { loadData } from "./data.js";
 import { fetchJson, requestJson, submitJson } from "./api.js";
 import { formatBomMoney, formatDecimal, positiveDecimal } from "./decimal.js";
 import { els, isAdmin, state } from "./state.js";
@@ -38,6 +39,8 @@ function refreshLocks() {
   els.bomCloneVersion.disabled = busy || loading || version?.status !== "approved";
   els.bomApproveVersion.disabled = busy || loading || version?.status !== "draft";
   els.bomNoteForm.hidden = !version;
+  els.bomModificationForm.hidden = version?.status !== "approved";
+  els.bomBaseLink.disabled = busy || loading;
   els.bomItemFields.disabled = busy || loading || state.bom.editorMode === "delete";
   els.bomCreateComponentVersion.disabled = busy || loading || !els.bomComponentProduct.value;
   els.bomItemSave.disabled = busy || loading || (state.bom.editorMode !== "delete" && (state.bom.componentLoading || !els.bomComponentVersion.value));
@@ -61,11 +64,13 @@ function resetEditor() {
 function renderAdmin() {
   els.bomAdmin.hidden = !isAdmin();
   const version = selectedVersion();
+  els.bomBaseInfo.hidden = !version?.base_version_id;
+  els.bomBaseLabel.textContent = version?.base_version_id ? `Модификация на основе базовой версии #${version.base_version_id}.` : "";
   els.bomReadOnly.hidden = !version || version.status === "draft";
   els.bomEditor.hidden = !version || version.status !== "draft";
   els.bomDirectItems.innerHTML = state.bom.tree.filter((row) => row.level === 1).map((row) => `
     <div class="bom-direct-row">
-      <span>${escapeHtml(row.product.name)} · ${formatDecimal(row.quantity)} / ${formatDecimal(row.for_quantity)} ${escapeHtml(row.unit.short_name)}</span>
+      <span>${escapeHtml(row.product.name)} · ${formatDecimal(row.quantity)} / ${formatDecimal(row.for_quantity)} ${escapeHtml(row.unit.short_name)}${row.is_base ? " · из базы" : ""}</span>
       <div class="form-actions"><button type="button" class="button ghost" data-bom-action="edit" data-id="${row.id}">Изменить</button>
       <button type="button" class="button ghost" data-bom-action="delete" data-id="${row.id}">Удалить</button></div>
     </div>`).join("");
@@ -98,7 +103,7 @@ function renderResults() {
 
 function renderHistory(result) {
   if (result.status === "rejected") { els.bomHistoryEntries.textContent = "Не удалось загрузить историю."; return; }
-  const labels = { add: "добавление", remove: "удаление", replace: "замена", change_quantity: "изменение нормы/порядка", approve: "утверждение", clone: "копирование", note: "примечание" };
+  const labels = { add: "добавление", remove: "удаление", replace: "замена", change_quantity: "изменение нормы/порядка", approve: "утверждение", clone: "копирование", note: "примечание", modification: "модификация" };
   els.bomHistoryEntries.innerHTML = result.value.length ? result.value.map((change) => `<article class="bom-direct-row"><div>
     <strong>${escapeHtml(change.description)}</strong><p>${escapeHtml(change.reason)}</p>
     <small>${escapeHtml(change.created_at)} · ${change.operations.map((operation) => labels[operation.operation] ?? operation.operation).map(escapeHtml).join(", ")}</small>
@@ -146,19 +151,21 @@ async function reloadBom(reset = false) {
   }
 }
 
-async function openBom(productId) {
+async function openBom(productId, preferredVersionId = null) {
   const session = ++state.bom.sessionId;
   ++state.bom.requestId;
   ++state.bom.componentRequestId;
   Object.assign(state.bom, { product: null, versions: [], versionId: null, tree: [], calculation: null, busy: false, loading: true });
   els.bomResults.hidden = true;
   els.bomAdmin.hidden = true;
+  els.bomBaseInfo.hidden = true;
   els.bomVersion.innerHTML = '<option value="">Загрузка…</option>';
   els.bomTitle.textContent = "Загрузка изделия…";
   els.bomDescription.textContent = "";
   els.bomQuantity.value = "1";
   els.bomVersionForm.reset();
   els.bomNoteForm.reset();
+  els.bomModificationForm.reset();
   els.bomHistoryEntries.textContent = "Загрузка…";
   if (!els.bomDialog.open) els.bomDialog.showModal();
   refreshLocks();
@@ -168,7 +175,8 @@ async function openBom(productId) {
       fetchJson(`/database/products/${productId}`), fetchJson(`/database/products/${productId}/versions`), fetchJson("/database/measurement-units"),
     ]);
     if (!current(session)) return;
-    Object.assign(state.bom, { product, versions, versionId: defaultVersion(versions)?.id ?? null });
+    if (preferredVersionId !== null && !versions.some((version) => version.id === preferredVersionId)) throw new Error("Выбранная версия больше недоступна.");
+    Object.assign(state.bom, { product, versions, versionId: preferredVersionId ?? defaultVersion(versions)?.id ?? null });
     els.bomTitle.textContent = product.name;
     els.bomDescription.textContent = `${product.description ?? ""} Цена каталога: ${formatBomMoney(product.price)}.`;
     els.bomUnit.innerHTML = '<option value="">Выберите единицу</option>' + units.map((unit) => `<option value="${unit.id}">${escapeHtml(unit.full_name)} (${escapeHtml(unit.short_name)})</option>`).join("");
@@ -303,6 +311,29 @@ async function createComponentVersion() {
   finally { if (current(session)) { state.bom.busy = false; refreshLocks(); } }
 }
 
+async function createModification(event) {
+  event.preventDefault();
+  if (!isAdmin() || selectedVersion()?.status !== "approved" || state.bom.busy || state.bom.loading) return;
+  const name = els.bomModificationForm.elements.name.value.trim();
+  const reason = els.bomModificationForm.elements.reason.value.trim();
+  if (!name || !reason) { status("Укажите название модификации и причину создания.", true); return; }
+  const session = state.bom.sessionId;
+  const baseId = state.bom.versionId;
+  state.bom.busy = true;
+  refreshLocks();
+  let created = null;
+  try {
+    created = await requestJson(`/database/product-versions/${baseId}/modifications`, "POST", { name, reason });
+    if (!current(session)) return;
+    await loadData();
+    if (current(session)) await openBom(created.product.id, created.version.id);
+  } catch (error) {
+    if (current(session)) status(`${created ? "Модификация создана, но карточка не обновилась" : "Не удалось создать модификацию"}: ${error.message}`, true);
+  } finally {
+    if (current(session)) { state.bom.busy = false; refreshLocks(); }
+  }
+}
+
 function versionAction(action, selectCreatedVersion) {
   if (state.bom.versionId === null) return;
   const reason = els.bomVersionForm.elements.reason.value.trim();
@@ -332,6 +363,16 @@ export function initBom() {
     const reason = els.bomVersionForm.elements.reason.value.trim();
     if (!reason) { status("Укажите причину новой версии.", true); return; }
     mutate(() => requestJson("/database/product-versions", "POST", { product_id: state.bom.product.id, reason }), true);
+  });
+  els.bomModificationForm.addEventListener("submit", createModification);
+  els.bomBaseLink.addEventListener("click", async () => {
+    const baseId = selectedVersion()?.base_version_id;
+    const session = state.bom.sessionId;
+    if (!baseId) return;
+    try {
+      const base = await fetchJson(`/database/product-versions/${baseId}`);
+      if (current(session) && selectedVersion()?.base_version_id === baseId) await openBom(base.product_id, base.id);
+    } catch (error) { if (current(session)) status(error.message, true); }
   });
   els.bomCloneVersion.addEventListener("click", () => versionAction("draft", true));
   els.bomApproveVersion.addEventListener("click", () => versionAction("approve", false));

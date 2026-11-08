@@ -120,6 +120,12 @@ class CloneVersionOperation(BaseModel):
     source_version_id: int = Field(gt=0)
 
 
+class ModificationOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["modification"]
+    base_version_id: int = Field(gt=0)
+
+
 class NoteChangeOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["note"]
@@ -139,7 +145,7 @@ class RegisterChangeRequest(BomChangeReasonRequest):
 
 BomOperation = Annotated[
     AddBomOperation | RemoveBomOperation | ReplaceBomOperation | ChangeQuantityBomOperation
-    | ApproveVersionOperation | CloneVersionOperation | NoteChangeOperation,
+    | ApproveVersionOperation | CloneVersionOperation | NoteChangeOperation | ModificationOperation,
     Field(discriminator="operation"),
 ]
 

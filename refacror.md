@@ -212,3 +212,12 @@ register_change и список истории изделия. Общий CTE ч
 Проверки: test_bom_versions.py, test_version_migration.py, tests/browser_versions.py.
 Исторические ревизии не менялись; тест миграции 0007 закреплён именно на 0007,
 проверка текущего head и новых ограничений выполняется отдельными тестами.
+
+## Лабораторная №5: модификации
+
+Добавлены src/db/modifications.py и src/api/schemas/modifications.py. Роутер BOM
+расширен POST /product-versions/{base_version_id}/modifications. Общая функция копирования
+позиций используется и новым изделием-модификацией, и очередной версией того же изделия.
+0009 добавляет целостность базовых ссылок и происхождения без изменения Table/исторических
+ревизий. В карточке — создание модификации и переход на её базовую версию. Проверки:
+test_modifications.py, test_modification_database.py, tests/browser_modifications.py.

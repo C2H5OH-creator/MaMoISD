@@ -449,6 +449,7 @@
         <label>Количество выпуска<input id="bomQuantity" type="text" inputmode="decimal" value="1" required aria-label="Количество выпуска" /></label>
         <button class="button primary" type="submit">Пересчитать</button>
       </form>
+      <p id="bomBaseInfo" hidden><span id="bomBaseLabel"></span> <button id="bomBaseLink" class="button ghost" type="button">Открыть базовую версию</button></p>
       <p id="bomStatus" role="status" aria-live="polite"></p>
       <div id="bomResults" hidden></div>
       <details id="bomHistory"><summary>История выбранной версии</summary><div id="bomHistoryEntries"></div></details>
@@ -463,6 +464,12 @@
           <button id="bomApproveVersion" class="button primary" type="button">Утвердить выбранную версию</button>
         </div>
         <p class="bom-help">Утверждайте сначала компоненты, затем сборку. Цены и состав утверждённой версии фиксируются.</p>
+        <form id="bomModificationForm" class="bom-item-form" hidden>
+          <h4>Новое изделие-модификация</h4>
+          <label>Название модификации<input name="name" required maxlength="255" /></label>
+          <label>Причина создания<input name="reason" required maxlength="2000" /></label>
+          <button class="button secondary" type="submit">Создать модификацию</button>
+        </form>
         <form id="bomNoteForm" class="bom-item-form">
           <h4>Примечание к версии</h4>
           <label>Описание<input name="description" required maxlength="2000" /></label>

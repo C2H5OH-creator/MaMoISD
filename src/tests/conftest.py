@@ -53,6 +53,7 @@ async def _truncate_database() -> None:
         await connection.execute(
             """
             TRUNCATE TABLE
+                orders,
                 configuration_variants,
                 configuration_templates,
                 specification_changes,

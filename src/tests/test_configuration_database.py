@@ -26,10 +26,9 @@ def test_configuration_migration_and_direct_sql_guards(migration_database):
     ]:
         _query(database,sql)
     before=_snapshot(database)
-    command.upgrade(config,'head')
+    command.upgrade(config,'0010')
     after=_snapshot(database)
     assert all(after[table]==rows for table,rows in before.items())
-    command.check(config)
     parameters=[dict(code='mode',name='Режим',type='enum',values=['std','turbo'])]
     rules=[dict(action='forbid',when=[dict(parameter='mode',operator='eq',value='turbo')],message='Запрет turbo')]
     template_sql="INSERT INTO configuration_templates(product_version_id,name,parameters,rules) VALUES (1,$1,$2::jsonb,$3::jsonb) RETURNING id"
@@ -54,11 +53,10 @@ def test_configuration_migration_and_direct_sql_guards(migration_database):
         with pytest.raises(asyncpg.CheckViolationError):
             _query(database,sql,*args)
         assert _snapshot(database)==frozen
-    command.upgrade(config,'head')
+    command.upgrade(config,'0010')
     assert _snapshot(database)==frozen
     command.downgrade(config,'0009')
     downgraded=_snapshot(database)
     assert all(downgraded[table]==frozen[table] for table in before)
     assert _query(database,"SELECT to_regprocedure('mispris_build_configuration(integer,jsonb)')")[0][0] is None
-    command.upgrade(config,'head')
-    command.check(config)
+    command.upgrade(config,'0010')

@@ -390,3 +390,14 @@ configuration_variants_table = Table(
     CheckConstraint("jsonb_typeof(configuration)='object' AND jsonb_typeof(snapshot)='object'",name="ck_configuration_variants_objects"),
 )
 Index("uq_configuration_variants_template_name",configuration_variants_table.c.template_id,func.lower(func.btrim(configuration_variants_table.c.name)),unique=True)
+
+orders_table = Table(
+    "orders", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("product_id", Integer, ForeignKey("products.id", ondelete="RESTRICT", name="fk_orders_product"), nullable=False),
+    Column("variant_id", Integer, ForeignKey("configuration_variants.id", ondelete="RESTRICT", name="fk_orders_variant"), nullable=False),
+    Column("quantity", Numeric(18, 6), nullable=False),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    CheckConstraint("quantity > 0 AND quantity <> 'NaN'::numeric", name="ck_orders_quantity"),
+)
+Index("ix_orders_product_id_id", orders_table.c.product_id, orders_table.c.id)

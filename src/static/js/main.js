@@ -1,3 +1,4 @@
+import { initOrders } from "./orders.js";
 import { initConfiguration } from "./configuration.js";
 import { initBom } from "./bom.js";
 import {
@@ -71,11 +72,12 @@ els.parameterCategorySelect.addEventListener("change", renderCategoryParametersL
 els.parameterTypeSelect.addEventListener("change", toggleParameterEnumMode);
 els.clearCartButton.addEventListener("click", clearCart);
 els.checkoutButton.addEventListener("click", () => {
-  showToast("Оформление заказа пока не реализовано.");
+  showToast("Для заказа варианта откройте карточку изделия, выберите сохранённый вариант и количество выпуска.");
 });
 els.cartItems.addEventListener("change", handleCartInput);
 document.addEventListener("click", handleCardAction);
 
 initBom();
 initConfiguration();
+initOrders();
 init();

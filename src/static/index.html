@@ -20,6 +20,7 @@
           <a href="#catalog">Каталог</a>
           <a href="#products">Товары</a>
           <a href="#cart">Корзина <span class="nav-badge cart-count">0</span></a>
+          <a href="#orders">Заказы</a>
           <a href="#admin">Админка</a>
           <a href="/docs">API</a>
         </nav>
@@ -173,8 +174,23 @@
           <div class="cart-summary">
             <span>Итого</span>
             <strong id="cartTotal">0 ₽</strong>
-            <button id="checkoutButton" class="button primary" type="button" disabled>Заказать</button>
+            <button id="checkoutButton" class="button primary" type="button" disabled>Как заказать вариант</button>
           </div>
+        </section>
+
+        <section id="orders" class="section">
+          <div class="section-head">
+            <div><p class="eyebrow">Производство</p><h2>Заказы на варианты исполнения</h2></div>
+            <button id="ordersRefresh" class="button secondary" type="button">Обновить заказы</button>
+          </div>
+          <p>Откройте состав изделия, выберите сохранённый вариант и количество выпуска. Администратор может создать заказ на этот вариант.</p>
+          <p id="ordersStatus" role="status"></p>
+          <div id="ordersList" class="orders-list"></div>
+          <nav class="pagination" aria-label="Страницы заказов">
+            <button id="ordersPrevious" class="button secondary" type="button" disabled>Назад</button>
+            <span id="ordersPage"></span>
+            <button id="ordersNext" class="button secondary" type="button" disabled>Вперёд</button>
+          </nav>
         </section>
 
         <section id="admin" class="section admin-panel">
@@ -470,6 +486,11 @@
         <p id="configurationMessage" role="status"></p>
         <a id="configurationApiLink" href="/docs#/database-configuration" hidden>Настройка шаблонов в API</a>
       </section>
+      <div id="orderCreatePanel" class="bom-controls" hidden>
+        <button id="orderCreateButton" class="button primary" type="button">Создать заказ на вариант</button>
+        <span id="orderCreateHint"></span>
+      </div>
+      <p id="orderCreateStatus" role="status" hidden></p>
       <p id="bomBaseInfo" hidden><span id="bomBaseLabel"></span> <button id="bomBaseLink" class="button ghost" type="button">Открыть базовую версию</button></p>
       <p id="bomStatus" role="status" aria-live="polite"></p>
       <div id="bomResults" hidden></div>
@@ -529,6 +550,15 @@
       </section>
     </dialog>
     <div id="toast" class="toast" role="alert" hidden></div>
+    <dialog id="orderDialog" class="bom-dialog" aria-labelledby="orderTitle">
+      <header class="bom-heading">
+        <div><p class="eyebrow">Производственный заказ</p><h2 id="orderTitle">Спецификация заказа</h2></div>
+        <button id="orderClose" class="button ghost" type="button">Закрыть</button>
+      </header>
+      <p id="orderDetails"></p>
+      <p id="orderStatus" role="status"></p>
+      <div id="orderResults" hidden></div>
+    </dialog>
     <script type="module" src="/static/js/main.js"></script>
   </body>
 </html>

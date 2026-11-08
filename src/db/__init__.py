@@ -1,3 +1,4 @@
+from src.db.orders import create_order, get_order, get_order_specification, list_orders
 from src.db.configuration import (create_configuration_template, create_configuration_variant,
     get_configuration_template, get_configuration_variant, list_configuration_templates,
     list_configuration_variants, preview_configuration, view_configuration_variant)
@@ -105,6 +106,7 @@ from src.db.schema import (
 from src.db.tree import get_database_summary, get_tree
 
 __all__ = [
+    "create_order", "get_order", "get_order_specification", "list_orders",
     "create_configuration_template",
     "create_configuration_variant",
     "get_configuration_template",

@@ -1,3 +1,4 @@
+from src.api.schemas.orders import OrderCreateRequest, OrderPageResponse, OrderResponse, OrderSpecificationResponse
 from src.api.schemas.configuration import (
     ConfigurationCalculateRequest,
     ConfigurationPreviewRequest,
@@ -77,6 +78,7 @@ from src.api.schemas.products import (
 )
 
 __all__ = [
+    "OrderCreateRequest", "OrderPageResponse", "OrderResponse", "OrderSpecificationResponse",
     "ConfigurationCalculateRequest",
     "ConfigurationPreviewRequest",
     "ConfigurationTemplateCreateRequest",

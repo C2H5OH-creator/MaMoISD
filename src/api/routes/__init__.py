@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from src.api.routes.orders import orders_router
 from src.api.routes.bom import bom_router
 from src.api.routes.configuration import configuration_router
 from src.api.routes.categories import categories_router
@@ -27,3 +28,5 @@ router.include_router(enumerations_router)
 router.include_router(bom_router)
 
 router.include_router(configuration_router)
+
+router.include_router(orders_router)

@@ -15,6 +15,8 @@
   box-sizing: border-box;
 }
 
+[hidden] { display: none !important; }
+
 html {
   scroll-behavior: smooth;
 }
@@ -986,3 +988,46 @@ textarea:focus {
     min-width: 0;
   }
 }
+
+/* Карточка спецификации */
+.product-open { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.product-open:hover { text-decoration: underline; }
+.bom-dialog { width: min(1160px, calc(100% - 24px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 22px; padding: 24px; color: var(--ink); background: var(--card); box-shadow: var(--shadow); }
+.bom-dialog::backdrop { background: rgb(12 12 12 / 55%); }
+.bom-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.bom-heading h2 { margin: 0; }
+.bom-heading .eyebrow { margin-top: 0; }
+.bom-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 14px; margin: 20px 0; }
+.bom-controls label { flex: 1 1 190px; }
+.bom-dialog label { display: grid; gap: 6px; font-weight: 600; }
+.bom-dialog .is-error { color: var(--accent); }
+.bom-totals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.bom-totals div { border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: #f7f7f7; }
+.bom-totals span,.bom-totals strong { display: block; }
+.bom-totals strong { margin-top: 8px; font-size: 1.3rem; overflow-wrap: anywhere; }
+.bom-totals div:last-child { border-color: var(--green); }
+.bom-help { color: var(--muted); font-size: .9rem; }
+.bom-table-wrap { overflow-x: auto; margin-bottom: 26px; }
+.bom-dialog table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.bom-dialog caption { text-align: left; color: var(--muted); padding: 8px 0; }
+.bom-dialog td,.bom-dialog th { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; }
+.bom-dialog th { background: #f7f7f7; }
+.bom-dialog td:not(:first-child) { white-space: nowrap; }
+.bom-dialog td.bom-name { min-width: 240px; padding-inline-start: calc(10px + var(--bom-level) * 16px); }
+.bom-name small { display: block; color: var(--muted); margin-top: 5px; }
+.bom-admin { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 12px; }
+.bom-admin[hidden],.bom-dialog [hidden] { display: none !important; }
+.bom-item-form { max-width: 720px; display: grid; gap: 14px; margin-bottom: 22px; }
+.bom-item-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 14px; }
+.bom-search { display: flex; align-items: end; gap: 10px; }
+.bom-search label { flex: 1; min-width: 0; }
+.bom-direct-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 0; }
+@media (max-width: 640px) {
+  .bom-dialog { padding: 16px; }
+  .bom-totals { grid-template-columns: 1fr; }
+  .bom-direct-row { flex-direction: column; align-items: start; }
+  .bom-controls > button { width: 100%; }
+}
+.bom-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.bom-direct-row > span { min-width: 0; overflow-wrap: anywhere; }
+.bom-dialog .ghost { color: var(--ink); border-color: var(--line); background: #f7f7f7; }

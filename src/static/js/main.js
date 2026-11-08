@@ -1,3 +1,4 @@
+import { initBom } from "./bom.js";
 import {
   handleCardAction,
   handleCategorySubmit,
@@ -74,4 +75,5 @@ els.checkoutButton.addEventListener("click", () => {
 els.cartItems.addEventListener("change", handleCartInput);
 document.addEventListener("click", handleCardAction);
 
+initBom();
 init();

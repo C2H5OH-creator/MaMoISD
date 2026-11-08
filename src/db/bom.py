@@ -1,5 +1,6 @@
 """Версии, прямой состав и атомарная история спецификаций."""
 from collections.abc import Mapping
+from decimal import Decimal
 
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.engine import RowMapping
@@ -187,11 +188,12 @@ _FIND_BOM_SQL = text(BOM_TREE_CTE + """
 """)
 
 
-async def find_bom(product_id: int, *, version_id: int | None = None) -> list[dict[str, object]]:
-    """FIND_BOM: плоское дерево на одну единицу корневого изделия, в порядке обхода."""
+async def find_bom(product_id: int, *, version_id: int | None = None,
+                   production_quantity: Decimal = Decimal("1")) -> list[dict[str, object]]:
+    """FIND_BOM: плоское дерево на заданное количество корневого изделия, в порядке обхода."""
     async with get_session_factory()() as session:
         rows = (await session.execute(_FIND_BOM_SQL, {
-            "product_id": product_id, "version_id": version_id,
+            "product_id": product_id, "version_id": version_id, "production_quantity": production_quantity,
         })).mappings().all()
     if not rows:
         raise TreeError(f"Изделие с id={product_id} не найдено")

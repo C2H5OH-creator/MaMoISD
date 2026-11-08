@@ -1,6 +1,9 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Query, status
 
 from src.api.auth import require_admin
+from src.api.schemas.common import NumericValue
 from src.api.errors import _raise_tree_error
 from src.api.schemas import (
     BomCalculateRequest, BomCalculateResponse,
@@ -99,10 +102,16 @@ async def delete_item_endpoint(item_id: int, payload: BomChangeReasonRequest) ->
 
 
 @bom_router.get("/products/{product_id}/bom", response_model=list[BomTreeItemResponse],
-                summary="Получить полный состав изделия на одну единицу выпуска")
-async def find_bom_endpoint(product_id: int, version_id: int | None = Query(default=None, gt=0)) -> list[dict[str, object]]:
+                summary="Получить полный состав изделия на заданное количество выпуска")
+async def find_bom_endpoint(
+    product_id: int, version_id: int | None = Query(default=None, gt=0),
+    # Ограничения Decimal задаём явно и для query-параметра.
+    production_quantity: NumericValue = Query(
+        default=Decimal("1"), gt=0, max_digits=18, decimal_places=6, allow_inf_nan=False,
+    ),
+) -> list[dict[str, object]]:
     try:
-        return await find_bom(product_id, version_id=version_id)
+        return await find_bom(product_id, version_id=version_id, production_quantity=production_quantity)
     except TreeError as exc:
         _raise_tree_error(exc)
 

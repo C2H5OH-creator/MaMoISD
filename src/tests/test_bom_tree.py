@@ -132,3 +132,21 @@ def test_find_bom_calculated_amounts_can_exceed_source_column_limits(api, app_cl
     assert Decimal(row['calculated_quantity']) == Decimal('999999999999.999999')
     assert Decimal(row['unit_price']) == Decimal('9999999999.99')
     assert Decimal(row['line_cost']) == Decimal('9999999999989999990000.00000001')
+
+
+def test_tree_production_quantity_matches_calculation_and_keeps_local_norms(app_client, computer):
+    products, pc, cooling, cooler, paste, service = computer
+    url = f"/database/products/{products[0]['id']}/bom"
+    response = app_client.get(url, params={'production_quantity':'3','version_id':pc['id']})
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    paste_row = next(row for row in rows if row['component_version_id'] == paste['id'])
+    assert Decimal(paste_row['quantity']) == 2 and Decimal(paste_row['for_quantity']) == 1
+    assert Decimal(paste_row['calculated_quantity']) == 6
+    assert Decimal(paste_row['unit_price']) == 495 and Decimal(paste_row['line_cost']) == 2970
+    calculation = app_client.post(f"/database/products/{products[0]['id']}/bom/calculate", json={
+        'production_quantity':'3','version_id':pc['id'],
+    }).json()
+    assert sum(Decimal(row['line_cost']) for row in rows if row['is_leaf']) == Decimal(calculation['total_cost']) == 22440
+    for quantity in ['0','-1','NaN','Infinity','0.0000001']:
+        assert app_client.get(url,params={'production_quantity':quantity}).status_code == 422

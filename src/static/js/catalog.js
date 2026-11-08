@@ -310,7 +310,7 @@ export function renderProducts() {
     card.innerHTML = `
       <div class="product-media"><span>${productLetter}</span></div>
       <div class="product-body">
-        <h3>${productName}</h3>
+        <h3><button class="product-open" type="button" data-action="view-bom" data-id="${product.id}">${productName}</button></h3>
         <p>${description}</p>
         <ul class="specs-list">${specItems}</ul>
         <div class="price">${formatPrice(product.price)}</div>
@@ -320,6 +320,7 @@ export function renderProducts() {
           <span>${product.status === "active" ? "Активное изделие" : "Черновик"}</span>
         </div>
         <div class="card-actions">
+          <button type="button" data-action="view-bom" data-id="${product.id}">Состав и расчёт</button>
           <button type="button" data-action="add-to-cart" data-id="${product.id}">${addToCartText}</button>
           ${adminActions}
         </div>

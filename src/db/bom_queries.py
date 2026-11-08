@@ -13,7 +13,7 @@ BOM_TREE_CTE = """
         SELECT b.*, 1 AS level, ARRAY[b.id] AS path,
                ARRAY[b.parent_version_id, b.component_version_id] AS version_path,
                ARRAY[b.position, b.id] AS sort_path,
-               b.quantity / b.for_quantity AS calculated_quantity
+               b.quantity / b.for_quantity * CAST(:production_quantity AS numeric) AS calculated_quantity
         FROM bom_items b JOIN selected_version v ON v.id = b.parent_version_id
         UNION ALL
         SELECT b.*, t.level + 1, t.path || b.id,

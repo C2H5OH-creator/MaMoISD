@@ -229,6 +229,7 @@ async function editProduct(productId) {
   state.editingProductId = product.id;
   els.productForm.elements.name.value = product.name;
   els.productCategorySelect.value = String(product.category_id);
+  els.productForm.elements.product_kind.value = product.product_kind;
   els.productForm.elements.price.value = product.price;
   els.productForm.elements.quantity.value = product.quantity;
   els.productForm.elements.description.value = product.description ?? "";
@@ -300,6 +301,7 @@ export async function handleProductSubmit(event) {
   const currentProduct = state.productCache[String(state.editingProductId)];
   const payload = {
     name: String(formData.get("name")).trim(),
+    product_kind: String(formData.get("product_kind")),
     category_id: Number(formData.get("category_id")),
     price: String(formData.get("price")).trim(),
     quantity: Number(formData.get("quantity")),
@@ -311,6 +313,7 @@ export async function handleProductSubmit(event) {
     if (currentProduct) {
       await requestJson(`/database/products/${currentProduct.id}`, "PATCH", {
         name: payload.name,
+        product_kind: payload.product_kind,
         price: payload.price,
         quantity: payload.quantity,
         description: payload.description,

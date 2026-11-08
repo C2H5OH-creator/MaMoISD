@@ -5,6 +5,7 @@ import { els, isAdmin, saveAuth, state } from "./state.js";
 import { setAdminMessage } from "./utils.js";
 
 export function renderAuthState() {
+  document.dispatchEvent(new Event("auth-state-changed"));
   const adminMode = isAdmin();
   els.adminForms.hidden = !adminMode;
   els.loginForm.hidden = Boolean(state.auth);

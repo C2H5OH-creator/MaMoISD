@@ -23,8 +23,8 @@ _CALCULATE_BOM_SQL = text(BOM_TREE_CTE + """
         SELECT product_id, product_name, designation, category_id, product_kind, unit_id,
                unit_full_name, unit_short_name, unit_description, price,
                array_agg(DISTINCT component_version_id ORDER BY component_version_id) AS component_version_ids,
-               sum(calculated_quantity * CAST(:production_quantity AS numeric)) AS quantity,
-               sum(calculated_quantity * CAST(:production_quantity AS numeric) * price) AS line_cost
+               sum(calculated_quantity) AS quantity,
+               sum(calculated_quantity * price) AS line_cost
         FROM selected_leaves
         GROUP BY product_id, product_name, designation, category_id, product_kind, unit_id,
                  unit_full_name, unit_short_name, unit_description, price

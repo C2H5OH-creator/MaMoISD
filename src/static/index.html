@@ -243,6 +243,14 @@
                 <input name="name" type="text" minlength="1" maxlength="255" required placeholder="AMD Ryzen 7 5700X" />
               </label>
               <label>
+                <span>Вид изделия</span>
+                <select name="product_kind">
+                  <option value="material">Материал</option><option value="part">Деталь</option>
+                  <option value="component" selected>Комплектующее</option><option value="assembly">Сборочная единица</option>
+                  <option value="complex">Комплекс</option><option value="service">Услуга</option>
+                </select>
+              </label>
+              <label>
                 <span>Категория</span>
                 <select id="productCategorySelect" name="category_id" required>
                   <option value="">Выберите категорию</option>
@@ -430,6 +438,56 @@
         <strong>API</strong>
       </a>
     </nav>
+    <dialog id="bomDialog" class="bom-dialog" aria-labelledby="bomTitle">
+      <header class="bom-heading">
+        <div><p class="eyebrow">Карточка изделия</p><h2 id="bomTitle">Состав и расчёт</h2></div>
+        <button id="bomClose" class="button ghost" type="button" aria-label="Закрыть карточку">Закрыть</button>
+      </header>
+      <p id="bomDescription"></p>
+      <form id="bomControls" class="bom-controls">
+        <label>Версия<select id="bomVersion" aria-label="Версия спецификации"></select></label>
+        <label>Количество выпуска<input id="bomQuantity" type="text" inputmode="decimal" value="1" required aria-label="Количество выпуска" /></label>
+        <button class="button primary" type="submit">Пересчитать</button>
+      </form>
+      <p id="bomStatus" role="status" aria-live="polite"></p>
+      <div id="bomResults" hidden></div>
+      <section id="bomAdmin" class="bom-admin" hidden>
+        <h3>Управление спецификацией</h3>
+        <form id="bomVersionForm" class="bom-controls">
+          <label>Причина новой версии<input name="reason" required maxlength="2000" /></label>
+          <button class="button secondary" type="submit">Создать пустую версию</button>
+        </form>
+        <p id="bomReadOnly" hidden>Утверждённую версию изменять нельзя. Создайте новый черновик.</p>
+        <div id="bomEditor" hidden>
+          <h4 id="bomEditorTitle">Добавить позицию</h4>
+          <form id="bomItemForm" class="bom-item-form">
+            <fieldset id="bomItemFields">
+              <div class="bom-search">
+                <label>Поиск компонента<input id="bomComponentSearch" type="search" placeholder="Название изделия" /></label>
+                <button id="bomFindComponent" type="button" class="button ghost">Найти</button>
+              </div>
+              <label>Изделие-компонент<select id="bomComponentProduct" required><option value="">Выберите компонент</option></select></label>
+              <label>Версия компонента<select id="bomComponentVersion" required><option value="">Сначала выберите изделие</option></select></label>
+              <button id="bomCreateComponentVersion" class="button ghost" type="button" disabled>Создать пустую версию компонента</button>
+              <div class="form-row">
+                <label>Расход<input name="quantity" type="text" inputmode="decimal" value="1" required /></label>
+                <label>Для количества<input name="for_quantity" type="text" inputmode="decimal" value="1" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Единица измерения<select id="bomUnit" name="unit_id" required></select></label>
+                <label>Порядок позиции<input name="position" type="number" min="0" max="2147483647" step="1" value="0" required /></label>
+              </div>
+            </fieldset>
+            <label>Причина изменения<input name="reason" required maxlength="2000" /></label>
+            <div class="form-actions">
+              <button id="bomItemSave" class="button primary" type="submit">Добавить позицию</button>
+              <button id="bomItemCancel" class="button ghost" type="button">Сбросить</button>
+            </div>
+          </form>
+          <div id="bomDirectItems"></div>
+        </div>
+      </section>
+    </dialog>
     <div id="toast" class="toast" role="alert" hidden></div>
     <script type="module" src="/static/js/main.js"></script>
   </body>

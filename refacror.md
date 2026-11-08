@@ -193,3 +193,12 @@ BomTreeItemResponse. Обход и стоимость читаются одни�
 /products/{product_id}/bom/calculate, схемы запроса/ответа — в schemas/bom.py.
 Проверки полного демонстрационного ПК и норм — test_bom_calculation.py, read-only
 утверждённой версии — test_bom_tree_database.py. Схема и исторические миграции не менялись.
+
+## Лабораторная №5: карточка и редактор состава
+
+Добавлены ES-модули bom.js и decimal.js, HTML dialog и стили карточки. Интеграция
+выполнена через общий state/els, main.js, каталог и события авторизации. Форма товара
+поддерживает product_kind. Общий SQL-обход масштабирует количество выпуска на входе;
+CALC_BOM не применяет его повторно. GET /bom принимает production_quantity, ограничения
+Decimal для query заданы явно. Браузерная приёмка — tests/browser_bom.py, подготовка
+демонстрационных данных на пустом локальном *_test — tests/seed_bom_ui.py.

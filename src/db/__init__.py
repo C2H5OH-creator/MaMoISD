@@ -1,3 +1,13 @@
+from src.db.bom import (
+    create_bom_item,
+    create_product_version,
+    delete_bom_item,
+    get_product_version,
+    list_bom_items,
+    list_product_versions,
+    list_specification_changes,
+    update_bom_item,
+)
 from src.db.root import ROOT_CATEGORY_NAME
 from src.db.categories import (
     create_category,
@@ -69,6 +79,9 @@ from src.db.products import (
     update_product,
 )
 from src.db.schema import (
+    bom_items_table,
+    product_versions_table,
+    specification_changes_table,
     categories_table,
     category_parameters_table,
     enumeration_values_table,
@@ -82,6 +95,18 @@ from src.db.schema import (
 from src.db.tree import get_database_summary, get_tree
 
 __all__ = [
+    "bom_items_table",
+    "product_versions_table",
+    "specification_changes_table",
+    "create_bom_item",
+    "create_product_version",
+    "delete_bom_item",
+    "get_product_version",
+    "list_bom_items",
+    "list_product_versions",
+    "list_specification_changes",
+    "update_bom_item",
+
     "ROOT_CATEGORY_NAME",
     "TreeError",
     "assign_parameter_to_category",

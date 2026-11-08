@@ -15,7 +15,7 @@ def clean_database():
 
 def test_bom_default_and_decimal_json():
     item = BomItemCreateRequest(
-        parent_version_id=1, component_version_id=2, quantity="0.123456", unit_id=1,
+        parent_version_id=1, component_version_id=2, quantity="0.123456", unit_id=1, reason="Создание",
     )
     assert isinstance(item.for_quantity, Decimal)
     assert item.model_dump(mode="json")["quantity"] == "0.123456"
@@ -27,7 +27,7 @@ def test_bom_default_and_decimal_json():
     ("for_quantity", "0"), ("for_quantity", "-1"), ("for_quantity", "Infinity"),
 ])
 def test_bom_invalid_norm(field, value):
-    payload = dict(parent_version_id=1, component_version_id=2, quantity="1", unit_id=1)
+    payload = dict(parent_version_id=1, component_version_id=2, quantity="1", unit_id=1, reason="Создание")
     payload[field] = value
     with pytest.raises(ValidationError):
         BomItemCreateRequest(**payload)

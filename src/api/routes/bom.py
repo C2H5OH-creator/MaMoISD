@@ -1,0 +1,96 @@
+from fastapi import APIRouter, Depends, status
+
+from src.api.auth import require_admin
+from src.api.errors import _raise_tree_error
+from src.api.schemas import (
+    BomChangeReasonRequest, BomItemCreateRequest, BomItemResponse, BomItemUpdateRequest,
+    MessageResponse, ProductVersionCreateRequest, ProductVersionResponse, SpecificationChangeResponse,
+)
+from src.db import TreeError
+from src.db.bom import (
+    create_bom_item, create_product_version, delete_bom_item, get_product_version,
+    list_bom_items, list_product_versions, list_specification_changes, update_bom_item,
+)
+
+bom_router = APIRouter(tags=["database-bom"])
+
+
+@bom_router.post("/product-versions", response_model=ProductVersionResponse,
+                 status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)],
+                 summary="Создать черновую версию с начальным составом")
+async def create_version_endpoint(payload: ProductVersionCreateRequest) -> dict[str, object]:
+    try:
+        return await create_product_version(
+            product_id=payload.product_id, base_version_id=payload.base_version_id,
+            items=[item.model_dump() for item in payload.items], reason=payload.reason,
+        )
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.get("/products/{product_id}/versions", response_model=list[ProductVersionResponse],
+                summary="Получить версии изделия")
+async def list_versions_endpoint(product_id: int) -> list[dict[str, object]]:
+    try:
+        return await list_product_versions(product_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.get("/product-versions/{version_id}", response_model=ProductVersionResponse,
+                summary="Получить версию изделия")
+async def get_version_endpoint(version_id: int) -> dict[str, object]:
+    try:
+        return await get_product_version(version_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.get("/product-versions/{version_id}/items", response_model=list[BomItemResponse],
+                summary="Получить прямой состав версии")
+async def list_items_endpoint(version_id: int) -> list[dict[str, object]]:
+    try:
+        return await list_bom_items(version_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.get("/product-versions/{version_id}/changes", response_model=list[SpecificationChangeResponse],
+                summary="Получить историю состава версии")
+async def list_changes_endpoint(version_id: int) -> list[dict[str, object]]:
+    try:
+        return await list_specification_changes(version_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.post("/bom-items", response_model=BomItemResponse, status_code=status.HTTP_201_CREATED,
+                 dependencies=[Depends(require_admin)], summary="Добавить позицию состава")
+async def create_item_endpoint(payload: BomItemCreateRequest) -> dict[str, object]:
+    try:
+        return await create_bom_item(
+            parent_version_id=payload.parent_version_id, reason=payload.reason,
+            item=payload.model_dump(exclude={"parent_version_id", "reason"}),
+        )
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.patch("/bom-items/{item_id}", response_model=BomItemResponse,
+                  dependencies=[Depends(require_admin)], summary="Изменить позицию состава")
+async def update_item_endpoint(item_id: int, payload: BomItemUpdateRequest) -> dict[str, object]:
+    try:
+        return await update_bom_item(item_id, reason=payload.reason,
+                                     item=payload.model_dump(exclude={"reason"}))
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.delete("/bom-items/{item_id}", response_model=MessageResponse,
+                   dependencies=[Depends(require_admin)], summary="Удалить позицию состава с записью причины")
+async def delete_item_endpoint(item_id: int, payload: BomChangeReasonRequest) -> MessageResponse:
+    try:
+        await delete_bom_item(item_id, reason=payload.reason)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+    return MessageResponse(message=f"Позиция спецификации id={item_id} удалена")

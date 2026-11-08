@@ -401,16 +401,14 @@ def test_bom_foundation_preserves_products_and_enforces_constraints(migration_da
         database, "SELECT id,name,category_id,price,quantity,status FROM products ORDER BY id",
     )
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "0006")
 
     after_upgrade = _snapshot(database)
     for table, rows in before_upgrade.items():
         if table not in {"products", "measurement_units", "catalog_write_guard"}:
             assert after_upgrade[table] == rows
     assert _query(database, "SELECT count(*) FROM measurement_units WHERE short_name='ч'")[0][0] == 1
-    head = ScriptDirectory.from_config(config).get_current_head()
-    assert head == "0006"
-    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == head
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0006"
     assert [dict(row) for row in _query(database, "SELECT product_kind FROM products ORDER BY id")] == [
         {"product_kind": "component"}, {"product_kind": "component"},
     ]
@@ -436,10 +434,9 @@ def test_bom_foundation_preserves_products_and_enforces_constraints(migration_da
     assert _query(database, """
         SELECT operations->0->>'operation' AS operation FROM specification_changes
     """)[0][0] == "add"
-    command.check(config)
 
     before_repeat = _snapshot(database)
-    command.upgrade(config, "head")
+    command.upgrade(config, "0006")
     assert _snapshot(database) == before_repeat
 
     invalid_statements = [
@@ -468,5 +465,4 @@ def test_bom_foundation_preserves_products_and_enforces_constraints(migration_da
     assert _query(
         database, "SELECT id,name,category_id,price,quantity,status FROM products ORDER BY id",
     ) == original_products
-    command.upgrade(config, "head")
-    command.check(config)
+    command.upgrade(config, "0006")

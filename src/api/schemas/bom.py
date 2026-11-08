@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.api.schemas.common import NumericValue
 
@@ -10,11 +10,17 @@ ProductKind = Literal["material", "part", "component", "assembly", "complex", "s
 ProductVersionStatus = Literal["draft", "approved"]
 
 
-class ProductVersionCreateRequest(BaseModel):
+class BomChangeReasonRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=2000)
 
-    product_id: int = Field(gt=0)
-    base_version_id: int | None = Field(default=None, gt=0)
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Укажите причину изменения спецификации")
+        return value
 
 
 class ProductVersionResponse(BaseModel):
@@ -38,11 +44,11 @@ class BomItemBaseRequest(BaseModel):
     is_base: bool = False
 
 
-class BomItemCreateRequest(BomItemBaseRequest):
+class BomItemCreateRequest(BomItemBaseRequest, BomChangeReasonRequest):
     parent_version_id: int = Field(gt=0)
 
 
-class BomItemUpdateRequest(BomItemBaseRequest):
+class BomItemUpdateRequest(BomItemBaseRequest, BomChangeReasonRequest):
     pass
 
 
@@ -59,6 +65,20 @@ class BomItemResponse(BaseModel):
 
 class BomItemSnapshot(BomItemBaseRequest):
     """Содержимое позиции до или после операции, без идентификатора строки."""
+
+
+class ProductVersionCreateRequest(BomChangeReasonRequest):
+    product_id: int = Field(gt=0)
+    base_version_id: int | None = Field(default=None, gt=0)
+    items: list[BomItemSnapshot] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_unique_items(self):
+        components = [item.component_version_id for item in self.items]
+        positions = [item.position for item in self.items]
+        if len(components) != len(set(components)) or len(positions) != len(set(positions)):
+            raise ValueError("Компоненты и номера позиций в версии не должны повторяться")
+        return self
 
 
 class AddBomOperation(BaseModel):

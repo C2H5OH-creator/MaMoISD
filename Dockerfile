@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
-COPY settings.py local_settings_template.py alembic.ini ./
+COPY settings.py local_settings_template.py alembic.ini test.py ./
 COPY migrations ./migrations
 
 EXPOSE 8000

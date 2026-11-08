@@ -1,0 +1,5 @@
+PWD /home/c2h5oh/dev/projects/mispris/docs/2 part/docs/lab5/src
+INPUT /usr/share/texmf-dist/web2c/texmf.cnf
+INPUT /var/lib/texmf/web2c/xetex/xelatex.fmt
+INPUT lab5.tex
+OUTPUT lab5.log

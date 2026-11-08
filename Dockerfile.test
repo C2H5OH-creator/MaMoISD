@@ -8,7 +8,7 @@ ENV PYTHONUNBUFFERED=1
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install --no-cache-dir -r requirements-dev.txt
 
-COPY settings.py local_settings_template.py pytest.ini alembic.ini ./
+COPY settings.py local_settings_template.py pytest.ini alembic.ini test.py ./
 COPY migrations ./migrations
 COPY src ./src
 

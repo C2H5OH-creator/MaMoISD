@@ -185,3 +185,11 @@ BOM ещё не реализованы. Проверка первого этап
 BomTreeItemResponse. Обход и стоимость читаются одним рекурсивным SQL-запросом,
 без Python-рекурсии и без изменений схемы БД (head остаётся 0007). Проверки дерева,
 точности, выбора версии и снимка модификации: test_bom_tree.py и test_bom_tree_database.py.
+
+## Лабораторная №5: сводные нормы
+
+Общий обход FIND_BOM/CALC_BOM вынесен в `src/db/bom_queries.py`, сводные расчёты —
+в `src/db/bom_calculation.py`. В существующий роутер BOM добавлен публичный POST
+/products/{product_id}/bom/calculate, схемы запроса/ответа — в schemas/bom.py.
+Проверки полного демонстрационного ПК и норм — test_bom_calculation.py, read-only
+утверждённой версии — test_bom_tree_database.py. Схема и исторические миграции не менялись.

@@ -1,3 +1,4 @@
+from src.db.bom_calculation import calculate_bom
 from src.db.bom import (
     create_bom_item,
     create_product_version,
@@ -96,6 +97,7 @@ from src.db.schema import (
 from src.db.tree import get_database_summary, get_tree
 
 __all__ = [
+    "calculate_bom",
     "find_bom",
     "bom_items_table",
     "product_versions_table",

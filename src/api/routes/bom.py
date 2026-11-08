@@ -3,10 +3,12 @@ from fastapi import APIRouter, Depends, Query, status
 from src.api.auth import require_admin
 from src.api.errors import _raise_tree_error
 from src.api.schemas import (
+    BomCalculateRequest, BomCalculateResponse,
     BomChangeReasonRequest, BomItemCreateRequest, BomItemResponse, BomItemUpdateRequest, BomTreeItemResponse,
     MessageResponse, ProductVersionCreateRequest, ProductVersionResponse, SpecificationChangeResponse,
 )
 from src.db import TreeError
+from src.db.bom_calculation import calculate_bom
 from src.db.bom import (
     create_bom_item, create_product_version, delete_bom_item, find_bom, get_product_version,
     list_bom_items, list_product_versions, list_specification_changes, update_bom_item,
@@ -101,5 +103,14 @@ async def delete_item_endpoint(item_id: int, payload: BomChangeReasonRequest) ->
 async def find_bom_endpoint(product_id: int, version_id: int | None = Query(default=None, gt=0)) -> list[dict[str, object]]:
     try:
         return await find_bom(product_id, version_id=version_id)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.post("/products/{product_id}/bom/calculate", response_model=BomCalculateResponse,
+                 summary="Рассчитать сводные нормы и стоимость состава")
+async def calculate_bom_endpoint(product_id: int, payload: BomCalculateRequest) -> dict[str, object]:
+    try:
+        return await calculate_bom(product_id, **payload.model_dump())
     except TreeError as exc:
         _raise_tree_error(exc)

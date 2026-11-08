@@ -160,3 +160,32 @@ class BomTreeItemResponse(BomItemResponse):
     unit_price: BomCalculatedValue
     line_cost: BomCalculatedValue
     is_leaf: bool
+
+
+class BomCalculateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    production_quantity: NumericValue = Field(default=Decimal("1"), gt=0)
+    version_id: int | None = Field(default=None, gt=0)
+    category_id: int | None = Field(default=None, gt=0)
+
+
+class BomRequirementResponse(BaseModel):
+    product: BomProductResponse
+    component_version_ids: list[int]
+    unit: MeasurementUnitResponse
+    quantity: BomCalculatedValue
+    unit_price: BomCalculatedValue
+    line_cost: BomCalculatedValue
+    is_stock_item: bool
+
+
+class BomCalculateResponse(BaseModel):
+    product_id: int
+    version_id: int | None
+    production_quantity: NumericValue
+    category_id: int | None
+    items: list[BomRequirementResponse]
+    components_cost: BomCalculatedValue
+    services_cost: BomCalculatedValue
+    total_cost: BomCalculatedValue

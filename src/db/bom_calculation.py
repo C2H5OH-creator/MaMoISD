@@ -7,7 +7,7 @@ from src.db.bom_queries import BOM_TREE_CTE
 from src.db.engine import get_session_factory
 from src.db.errors import TreeError
 
-_CALCULATE_BOM_SQL = text(BOM_TREE_CTE + """
+CALCULATE_BOM_RESULT_SQL = """
     , selected_leaves AS (
         SELECT * FROM priced
         WHERE is_leaf AND (CAST(:category_id AS integer) IS NULL OR :category_id = ANY(category_path))
@@ -40,7 +40,9 @@ _CALCULATE_BOM_SQL = text(BOM_TREE_CTE + """
     LEFT JOIN grouped g ON true
     CROSS JOIN totals
     ORDER BY lower(btrim(g.product_name)), g.product_id, g.unit_id
-""")
+"""
+
+_CALCULATE_BOM_SQL = text(BOM_TREE_CTE + CALCULATE_BOM_RESULT_SQL)
 
 
 async def calculate_bom(product_id: int, *, production_quantity: Decimal,
@@ -50,6 +52,10 @@ async def calculate_bom(product_id: int, *, production_quantity: Decimal,
             "product_id": product_id, "version_id": version_id,
             "production_quantity": production_quantity, "category_id": category_id,
         })).mappings().all()
+    return bom_calculation_from_rows(rows, product_id, production_quantity=production_quantity, version_id=version_id, category_id=category_id)
+
+
+def bom_calculation_from_rows(rows, product_id: int, *, production_quantity: Decimal, version_id: int | None = None, category_id: int | None = None) -> dict[str, object]:
     if not rows:
         raise TreeError(f"Изделие с id={product_id} не найдено")
     first = rows[0]

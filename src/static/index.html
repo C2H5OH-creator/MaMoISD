@@ -449,6 +449,27 @@
         <label>Количество выпуска<input id="bomQuantity" type="text" inputmode="decimal" value="1" required aria-label="Количество выпуска" /></label>
         <button class="button primary" type="submit">Пересчитать</button>
       </form>
+      <section id="configurationPanel" class="bom-admin" hidden>
+        <h3>Варианты исполнения</h3>
+        <label>Шаблон конфигурации<select id="configurationTemplate"></select></label>
+        <form id="configurationForm" class="bom-item-form">
+          <div id="configurationFields"></div>
+          <div class="form-actions">
+            <button class="button primary" type="submit">Рассчитать вариант</button>
+            <button id="configurationReset" class="button ghost" type="button">Обычная спецификация</button>
+          </div>
+        </form>
+        <div id="configurationSave" class="bom-controls" hidden>
+          <label>Название сохраняемого варианта<input id="configurationName" maxlength="255" /></label>
+          <button id="configurationSaveButton" class="button secondary" type="button">Сохранить вариант</button>
+        </div>
+        <div class="bom-controls">
+          <label>Сохранённые варианты<select id="configurationVariants"><option value="">Вариант не выбран</option></select></label>
+          <button id="configurationShowVariant" class="button ghost" type="button">Показать вариант</button>
+        </div>
+        <p id="configurationMessage" role="status"></p>
+        <a id="configurationApiLink" href="/docs#/database-configuration" hidden>Настройка шаблонов в API</a>
+      </section>
       <p id="bomBaseInfo" hidden><span id="bomBaseLabel"></span> <button id="bomBaseLink" class="button ghost" type="button">Открыть базовую версию</button></p>
       <p id="bomStatus" role="status" aria-live="polite"></p>
       <div id="bomResults" hidden></div>

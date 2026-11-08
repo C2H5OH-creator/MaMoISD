@@ -1,3 +1,4 @@
+import { initConfiguration } from "./configuration.js";
 import { initBom } from "./bom.js";
 import {
   handleCardAction,
@@ -76,4 +77,5 @@ els.cartItems.addEventListener("change", handleCartInput);
 document.addEventListener("click", handleCardAction);
 
 initBom();
+initConfiguration();
 init();

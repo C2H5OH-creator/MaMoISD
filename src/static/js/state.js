@@ -37,12 +37,27 @@ export const state = {
   appliedFilters: createEmptyFilters(),
   editingCategoryId: null,
   editingProductId: null,
-  bom: { product: null, versions: [], versionId: null, tree: [], calculation: null,
+  configuration: { context: "", requestId: 0, templates: [], variants: [], busy: false },
+  bom: { configurationSelection: null, product: null, versions: [], versionId: null, tree: [], calculation: null,
     editingItemId: null, editorMode: "add", requestId: 0, sessionId: 0, busy: false, loading: false,
     componentRequestId: 0, componentLoading: false, productionQuantity: "1" },
 };
 
 export const els = {
+  configurationPanel: document.querySelector("#configurationPanel"),
+  configurationTemplate: document.querySelector("#configurationTemplate"),
+  configurationForm: document.querySelector("#configurationForm"),
+  configurationFields: document.querySelector("#configurationFields"),
+  configurationReset: document.querySelector("#configurationReset"),
+  configurationSave: document.querySelector("#configurationSave"),
+  configurationName: document.querySelector("#configurationName"),
+  configurationSaveButton: document.querySelector("#configurationSaveButton"),
+  configurationVariants: document.querySelector("#configurationVariants"),
+  configurationShowVariant: document.querySelector("#configurationShowVariant"),
+  configurationMessage: document.querySelector("#configurationMessage"),
+  configurationApiLink: document.querySelector("#configurationApiLink"),
+  bomHistory: document.querySelector("#bomHistory"),
+
   bomModificationForm: document.querySelector("#bomModificationForm"),
   bomBaseInfo: document.querySelector("#bomBaseInfo"),
   bomBaseLabel: document.querySelector("#bomBaseLabel"),

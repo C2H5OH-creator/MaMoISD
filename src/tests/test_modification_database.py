@@ -58,16 +58,15 @@ def test_modification_migration_and_direct_sql_guards(migration_database):
     _query(database,"INSERT INTO product_versions(product_id,version_number,base_version_id) VALUES (3,1,1)")
     before = _snapshot(database)
     with pytest.raises(DBAPIError,match='База модификации'):
-        command.upgrade(config,'head')
+        command.upgrade(config,'0009')
     assert _snapshot(database)==before
     assert _query(database,"SELECT version_num FROM alembic_version")[0][0]=='0008'
     assert _query(database,"SELECT to_regprocedure('mispris_validate_modification_links()')")[0][0] is None
     _query(database,"UPDATE product_versions SET status='approved',approved_at=now() WHERE id=1")
     before = _snapshot(database)
-    command.upgrade(config,'head')
+    command.upgrade(config,'0009')
     assert _snapshot(database)==before
-    command.check(config)
-    command.upgrade(config,'head')
+    command.upgrade(config,'0009')
     assert _snapshot(database)==before
     for statement in [
         "INSERT INTO product_versions(product_id,version_number,base_version_id) VALUES (1,2,1)",
@@ -87,6 +86,5 @@ def test_modification_migration_and_direct_sql_guards(migration_database):
     before_downgrade = _snapshot(database)
     command.downgrade(config,'0008')
     assert _snapshot(database)==before_downgrade
-    command.upgrade(config,'head')
+    command.upgrade(config,'0009')
     assert _snapshot(database)==before_downgrade
-    command.check(config)

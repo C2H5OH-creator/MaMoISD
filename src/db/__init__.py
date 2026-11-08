@@ -1,3 +1,6 @@
+from src.db.configuration import (create_configuration_template, create_configuration_variant,
+    get_configuration_template, get_configuration_variant, list_configuration_templates,
+    list_configuration_variants, preview_configuration, view_configuration_variant)
 from src.db.modifications import create_modification
 from src.db.bom_calculation import calculate_bom
 from src.db.bom import (
@@ -102,6 +105,15 @@ from src.db.schema import (
 from src.db.tree import get_database_summary, get_tree
 
 __all__ = [
+    "create_configuration_template",
+    "create_configuration_variant",
+    "get_configuration_template",
+    "get_configuration_variant",
+    "list_configuration_templates",
+    "list_configuration_variants",
+    "preview_configuration",
+    "view_configuration_variant",
+
     "create_modification",
     "approve_product_version",
     "create_draft_from_version",

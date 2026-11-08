@@ -1,3 +1,12 @@
+from src.api.schemas.configuration import (
+    ConfigurationCalculateRequest,
+    ConfigurationPreviewRequest,
+    ConfigurationTemplateCreateRequest,
+    ConfigurationTemplateResponse,
+    ConfigurationVariantCreateRequest,
+    ConfigurationVariantResponse,
+    ConfigurationViewResponse,
+)
 from src.api.schemas.modifications import ModificationCreateRequest, ModificationCreateResponse
 from src.api.schemas.bom import (
     ProductChangeResponse,
@@ -68,6 +77,13 @@ from src.api.schemas.products import (
 )
 
 __all__ = [
+    "ConfigurationCalculateRequest",
+    "ConfigurationPreviewRequest",
+    "ConfigurationTemplateCreateRequest",
+    "ConfigurationTemplateResponse",
+    "ConfigurationVariantCreateRequest",
+    "ConfigurationVariantResponse",
+    "ConfigurationViewResponse",
     "ModificationCreateRequest",
     "ModificationCreateResponse",
     "ProductChangeResponse",

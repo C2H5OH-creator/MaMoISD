@@ -364,3 +364,29 @@ catalog_write_guard_table = Table(
     Column("revision", BigInteger, nullable=False, server_default="0"),
     CheckConstraint("id = 1", name="ck_catalog_write_guard_singleton"),
 )
+
+configuration_templates_table = Table(
+    "configuration_templates", metadata,
+    Column("id",Integer,primary_key=True),
+    Column("product_version_id",Integer,ForeignKey("product_versions.id",ondelete="RESTRICT",name="fk_configuration_templates_version"),nullable=False),
+    Column("name",String(255),nullable=False),
+    Column("parameters",JSONB,nullable=False),
+    Column("rules",JSONB,nullable=False,server_default=func.jsonb_build_array()),
+    Column("created_at",DateTime,nullable=False,server_default=func.now()),
+    CheckConstraint("btrim(name)<>''",name="ck_configuration_templates_name"),
+    CheckConstraint("jsonb_typeof(parameters)='array' AND jsonb_typeof(rules)='array'",name="ck_configuration_templates_arrays"),
+)
+Index("uq_configuration_templates_version_name",configuration_templates_table.c.product_version_id,func.lower(func.btrim(configuration_templates_table.c.name)),unique=True)
+
+configuration_variants_table = Table(
+    "configuration_variants",metadata,
+    Column("id",Integer,primary_key=True),
+    Column("template_id",Integer,ForeignKey("configuration_templates.id",ondelete="RESTRICT",name="fk_configuration_variants_template"),nullable=False),
+    Column("name",String(255),nullable=False),
+    Column("configuration",JSONB,nullable=False),
+    Column("snapshot",JSONB,nullable=False),
+    Column("created_at",DateTime,nullable=False,server_default=func.now()),
+    CheckConstraint("btrim(name)<>''",name="ck_configuration_variants_name"),
+    CheckConstraint("jsonb_typeof(configuration)='object' AND jsonb_typeof(snapshot)='object'",name="ck_configuration_variants_objects"),
+)
+Index("uq_configuration_variants_template_name",configuration_variants_table.c.template_id,func.lower(func.btrim(configuration_variants_table.c.name)),unique=True)

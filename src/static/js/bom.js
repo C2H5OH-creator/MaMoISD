@@ -62,7 +62,8 @@ function resetEditor() {
 }
 
 function renderAdmin() {
-  els.bomAdmin.hidden = !isAdmin();
+  els.bomAdmin.hidden = !isAdmin() || Boolean(state.bom.configurationSelection);
+  els.bomHistory.hidden = Boolean(state.bom.configurationSelection);
   const version = selectedVersion();
   els.bomBaseInfo.hidden = !version?.base_version_id;
   els.bomBaseLabel.textContent = version?.base_version_id ? `Модификация на основе базовой версии #${version.base_version_id}.` : "";
@@ -126,11 +127,31 @@ async function reloadBom(reset = false) {
       payload.version_id = state.bom.versionId;
     }
     const productId = state.bom.product.id;
-    const [tree, calculation, history] = await Promise.allSettled([
-      fetchJson(`/database/products/${productId}/bom?${query}`),
-      submitJson(`/database/products/${productId}/bom/calculate`, payload),
-      state.bom.versionId === null ? Promise.resolve([]) : fetchJson(`/database/product-versions/${state.bom.versionId}/changes`),
-    ]);
+    let results;
+    const selection = state.bom.configurationSelection;
+    if (selection) {
+      let view;
+      if (selection.variant_id) {
+        const variantQuery = new URLSearchParams({ production_quantity: quantity });
+        const [tree, calculation] = await Promise.all([
+          fetchJson(`/database/configuration-variants/${selection.variant_id}/bom?${variantQuery}`),
+          submitJson(`/database/configuration-variants/${selection.variant_id}/calculate`, { production_quantity: quantity }),
+        ]);
+        view = { tree, calculation };
+      } else {
+        view = await submitJson(`/database/configuration-templates/${selection.template_id}/preview`, {
+          configuration: selection.configuration, production_quantity: quantity,
+        });
+      }
+      results = [view.tree, view.calculation, []].map((value) => ({ status: "fulfilled", value }));
+    } else {
+      results = await Promise.allSettled([
+        fetchJson(`/database/products/${productId}/bom?${query}`),
+        submitJson(`/database/products/${productId}/bom/calculate`, payload),
+        state.bom.versionId === null ? Promise.resolve([]) : fetchJson(`/database/product-versions/${state.bom.versionId}/changes`),
+      ]);
+    }
+    const [tree, calculation, history] = results;
     if (!current(session) || requestId !== state.bom.requestId) return;
     if (tree.status === "rejected") throw tree.reason;
     state.bom.productionQuantity = quantity;
@@ -141,24 +162,34 @@ async function reloadBom(reset = false) {
     renderAdmin();
     if (reset) resetEditor();
     status(calculation.status === "fulfilled" ? "Расчёт выполнен." : `Ошибка сводных норм: ${calculation.reason.message}`, calculation.status === "rejected");
+    return calculation.status === "fulfilled";
   } catch (error) {
     if (current(session) && requestId === state.bom.requestId) status(error.message, true);
   } finally {
     if (current(session) && requestId === state.bom.requestId) {
       state.bom.loading = false;
       refreshLocks();
+      document.dispatchEvent(new Event("bom-context-ready"));
     }
   }
+}
+
+export async function selectBomConfiguration(selection) {
+  state.bom.configurationSelection = selection;
+  els.bomAdmin.hidden = Boolean(selection) || !isAdmin();
+  els.bomHistory.hidden = Boolean(selection);
+  return reloadBom();
 }
 
 async function openBom(productId, preferredVersionId = null) {
   const session = ++state.bom.sessionId;
   ++state.bom.requestId;
   ++state.bom.componentRequestId;
-  Object.assign(state.bom, { product: null, versions: [], versionId: null, tree: [], calculation: null, busy: false, loading: true });
+  Object.assign(state.bom, { configurationSelection: null, product: null, versions: [], versionId: null, tree: [], calculation: null, busy: false, loading: true });
   els.bomResults.hidden = true;
   els.bomAdmin.hidden = true;
   els.bomBaseInfo.hidden = true;
+  els.configurationPanel.hidden = true;
   els.bomVersion.innerHTML = '<option value="">Загрузка…</option>';
   els.bomTitle.textContent = "Загрузка изделия…";
   els.bomDescription.textContent = "";
@@ -352,6 +383,8 @@ export function initBom() {
   els.bomControls.addEventListener("submit", (event) => { event.preventDefault(); if (state.bom.product) reloadBom(); });
   els.bomVersion.addEventListener("change", () => {
     state.bom.versionId = Number(els.bomVersion.value) || null;
+    state.bom.configurationSelection = null;
+    els.configurationPanel.hidden = true;
     state.bom.tree = [];
     state.bom.calculation = null;
     resetEditor();

@@ -50,3 +50,22 @@ BOM_TREE_CTE = """
         FROM tree t JOIN metadata m ON m.version_id=t.component_version_id
     )
 """
+
+# Сохранённый вариант содержит уже выбранные пути и количества на одну единицу.
+SNAPSHOT_BOM_CTE = """
+    WITH source AS (SELECT CAST(:snapshot AS jsonb) AS value),
+    selected_product AS (SELECT (value->>'product_id')::integer AS id FROM source),
+    selected_version AS (SELECT (value->>'version_id')::integer AS id FROM source),
+    priced AS (
+        SELECT s.id,s.parent_version_id,s.component_version_id,s.quantity,s.for_quantity,s.unit_id,s.position,s.is_base,
+            s.unit_full_name,s.unit_short_name,s.unit_description,s.level,s.path,s.version_path,s.sort_path,
+            s.calculated_quantity*CAST(:production_quantity AS numeric) AS calculated_quantity,
+            s.product_id,s.product_name,s.category_id,s.product_kind,s.price,s.designation,s.category_path,s.is_leaf
+        FROM source CROSS JOIN LATERAL jsonb_to_recordset(source.value->'items') AS s(
+            id integer,parent_version_id integer,component_version_id integer,quantity numeric,for_quantity numeric,
+            unit_id integer,position integer,is_base boolean,unit_full_name text,unit_short_name text,unit_description text,
+            level integer,path integer[],version_path integer[],sort_path integer[],calculated_quantity numeric,
+            product_id integer,product_name text,category_id integer,product_kind text,price numeric,designation text,
+            category_path integer[],is_leaf boolean)
+    )
+"""

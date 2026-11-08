@@ -174,10 +174,10 @@ async def delete_bom_item(item_id: int, *, reason: str) -> None:
 
 # UNION ALL сохраняет вхождения одного компонента на независимых ветвях.
 # Всё чтение, включая выбор версии и цены, выполняется в одном снимке PostgreSQL.
-_FIND_BOM_SQL = text(BOM_TREE_CTE + """
+FIND_BOM_RESULT_SQL = """
     , costs AS (
         SELECT t.*, (
-            SELECT sum(leaf.calculated_quantity * leaf.price)
+            SELECT coalesce(sum(leaf.calculated_quantity * leaf.price),0::numeric)
             FROM priced leaf
             WHERE leaf.is_leaf AND leaf.path[1:cardinality(t.path)] = t.path
         ) AS line_cost
@@ -189,7 +189,9 @@ _FIND_BOM_SQL = text(BOM_TREE_CTE + """
     LEFT JOIN selected_version v ON true
     LEFT JOIN costs c ON true
     ORDER BY c.sort_path
-""")
+"""
+
+_FIND_BOM_SQL = text(BOM_TREE_CTE + FIND_BOM_RESULT_SQL)
 
 
 async def find_bom(product_id: int, *, version_id: int | None = None,
@@ -199,6 +201,10 @@ async def find_bom(product_id: int, *, version_id: int | None = None,
         rows = (await session.execute(_FIND_BOM_SQL, {
             "product_id": product_id, "version_id": version_id, "production_quantity": production_quantity,
         })).mappings().all()
+    return bom_tree_from_rows(rows, product_id, version_id)
+
+
+def bom_tree_from_rows(rows, product_id: int, version_id: int | None = None) -> list[dict[str, object]]:
     if not rows:
         raise TreeError(f"Изделие с id={product_id} не найдено")
     if version_id is not None and rows[0]["root_version_id"] is None:

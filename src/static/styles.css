@@ -1031,3 +1031,5 @@ textarea:focus {
 .bom-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .bom-direct-row > span { min-width: 0; overflow-wrap: anywhere; }
 .bom-dialog .ghost { color: var(--ink); border-color: var(--line); background: #f7f7f7; }
+#configurationFields { display: grid; gap: 12px; }
+#configurationPanel { padding: 16px; border: 1px solid var(--line); border-radius: 16px; margin-bottom: 18px; background: #fafafa; }

@@ -32,6 +32,7 @@ class ProductVersionResponse(BaseModel):
     created_at: datetime
     approved_at: datetime | None
     base_version_id: int | None
+    source_version_id: int | None
 
 
 class BomItemBaseRequest(BaseModel):
@@ -108,8 +109,37 @@ class ChangeQuantityBomOperation(BaseModel):
     after: BomItemSnapshot
 
 
+class ApproveVersionOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["approve"]
+
+
+class CloneVersionOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["clone"]
+    source_version_id: int = Field(gt=0)
+
+
+class NoteChangeOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["note"]
+
+
+class RegisterChangeRequest(BomChangeReasonRequest):
+    description: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Описание изменения не должно быть пустым")
+        return value
+
+
 BomOperation = Annotated[
-    AddBomOperation | RemoveBomOperation | ReplaceBomOperation | ChangeQuantityBomOperation,
+    AddBomOperation | RemoveBomOperation | ReplaceBomOperation | ChangeQuantityBomOperation
+    | ApproveVersionOperation | CloneVersionOperation | NoteChangeOperation,
     Field(discriminator="operation"),
 ]
 
@@ -189,3 +219,7 @@ class BomCalculateResponse(BaseModel):
     components_cost: BomCalculatedValue
     services_cost: BomCalculatedValue
     total_cost: BomCalculatedValue
+
+
+class ProductChangeResponse(SpecificationChangeResponse):
+    version_number: int

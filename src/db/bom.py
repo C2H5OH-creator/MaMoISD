@@ -215,3 +215,72 @@ async def find_bom(product_id: int, *, version_id: int | None = None,
                         "short_name": row["unit_short_name"], "description": row["unit_description"]}
         result.append(item)
     return result
+
+
+async def create_draft_from_version(version_id: int, *, reason: str) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        await _lock(session)
+        source = await _version(session, version_id)
+        if source["status"] != "approved":
+            raise TreeError("Черновик можно копировать только из утверждённой версии")
+        number = (await session.scalar(select(func.max(product_versions_table.c.version_number)).where(
+            product_versions_table.c.product_id == source["product_id"],
+        )) or 0) + 1
+        row = (await session.execute(insert(product_versions_table).values(
+            product_id=source["product_id"], version_number=number, source_version_id=version_id,
+            base_version_id=source["base_version_id"],
+        ).returning(product_versions_table))).mappings().one()
+        source_items = (await session.execute(select(bom_items_table).where(
+            bom_items_table.c.parent_version_id == version_id,
+        ).order_by(bom_items_table.c.position))).mappings().all()
+        operations = [{"operation": "clone", "source_version_id": version_id}]
+        for item in source_items:
+            fields = {key: item[key] for key in (
+                "component_version_id", "quantity", "for_quantity", "unit_id", "position", "is_base",
+            )}
+            await session.execute(insert(bom_items_table).values(parent_version_id=row["id"], **fields))
+            operations.append({"operation": "add", "after": _snapshot(item)})
+        await _record_change(session, row["id"], reason, "Создан черновик на основе утверждённой версии", operations)
+        result = dict(row)
+        await session.commit()
+        return result
+
+
+async def approve_product_version(version_id: int, *, reason: str) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        await _lock(session)
+        await _version(session, version_id, editable=True)
+        # Снимок и проверку компонентов выполняет BEFORE-триггер, включая прямые SQL-записи.
+        row = (await session.execute(update(product_versions_table).where(product_versions_table.c.id == version_id)
+                                     .values(status="approved", approved_at=func.now())
+                                     .returning(product_versions_table))).mappings().one()
+        await _record_change(session, version_id, reason, "Версия утверждена", [{"operation": "approve"}])
+        result = dict(row)
+        await session.commit()
+        return result
+
+
+async def register_change(version_id: int, *, description: str, reason: str) -> dict[str, object]:
+    """REGISTER_CHANGE: примечание к версии; реальные операции состава регистрируются автоматически."""
+    async with get_session_factory()() as session:
+        await _lock(session)
+        await _version(session, version_id)
+        row = (await session.execute(insert(specification_changes_table).values(
+            product_version_id=version_id, description=description, reason=reason,
+            operations=[{"operation": "note"}],
+        ).returning(specification_changes_table))).mappings().one()
+        result = dict(row)
+        await session.commit()
+        return result
+
+
+async def list_product_changes(product_id: int) -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        if await session.scalar(select(products_table.c.id).where(products_table.c.id == product_id)) is None:
+            raise TreeError(f"Изделие с id={product_id} не найдено")
+        rows = await session.execute(select(specification_changes_table, product_versions_table.c.version_number).join(
+            product_versions_table, product_versions_table.c.id == specification_changes_table.c.product_version_id,
+        ).where(product_versions_table.c.product_id == product_id).order_by(
+            specification_changes_table.c.created_at, specification_changes_table.c.id,
+        ))
+        return [dict(row) for row in rows.mappings()]

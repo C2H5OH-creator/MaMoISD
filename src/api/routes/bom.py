@@ -6,7 +6,7 @@ from src.api.auth import require_admin
 from src.api.schemas.common import NumericValue
 from src.api.errors import _raise_tree_error
 from src.api.schemas import (
-    BomCalculateRequest, BomCalculateResponse,
+    BomCalculateRequest, BomCalculateResponse, ProductChangeResponse, RegisterChangeRequest,
     BomChangeReasonRequest, BomItemCreateRequest, BomItemResponse, BomItemUpdateRequest, BomTreeItemResponse,
     MessageResponse, ProductVersionCreateRequest, ProductVersionResponse, SpecificationChangeResponse,
 )
@@ -14,6 +14,7 @@ from src.db import TreeError
 from src.db.bom_calculation import calculate_bom
 from src.db.bom import (
     create_bom_item, create_product_version, delete_bom_item, find_bom, get_product_version,
+    approve_product_version, create_draft_from_version, list_product_changes, register_change,
     list_bom_items, list_product_versions, list_specification_changes, update_bom_item,
 )
 
@@ -121,5 +122,43 @@ async def find_bom_endpoint(
 async def calculate_bom_endpoint(product_id: int, payload: BomCalculateRequest) -> dict[str, object]:
     try:
         return await calculate_bom(product_id, **payload.model_dump())
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.post("/product-versions/{version_id}/draft", response_model=ProductVersionResponse,
+                 status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)],
+                 summary="Создать черновик на основе утверждённой версии")
+async def clone_version_endpoint(version_id: int, payload: BomChangeReasonRequest) -> dict[str, object]:
+    try:
+        return await create_draft_from_version(version_id, reason=payload.reason)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.post("/product-versions/{version_id}/approve", response_model=ProductVersionResponse,
+                 dependencies=[Depends(require_admin)], summary="Утвердить версию и зафиксировать снимок")
+async def approve_version_endpoint(version_id: int, payload: BomChangeReasonRequest) -> dict[str, object]:
+    try:
+        return await approve_product_version(version_id, reason=payload.reason)
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.post("/product-versions/{version_id}/changes", response_model=SpecificationChangeResponse,
+                 status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)],
+                 summary="Зарегистрировать примечание к версии")
+async def register_change_endpoint(version_id: int, payload: RegisterChangeRequest) -> dict[str, object]:
+    try:
+        return await register_change(version_id, **payload.model_dump())
+    except TreeError as exc:
+        _raise_tree_error(exc)
+
+
+@bom_router.get("/products/{product_id}/changes", response_model=list[ProductChangeResponse],
+                summary="Получить историю всех версий изделия")
+async def product_changes_endpoint(product_id: int) -> list[dict[str, object]]:
+    try:
+        return await list_product_changes(product_id)
     except TreeError as exc:
         _raise_tree_error(exc)

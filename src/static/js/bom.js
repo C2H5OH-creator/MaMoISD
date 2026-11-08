@@ -33,7 +33,11 @@ function refreshLocks() {
   const { busy, loading } = state.bom;
   for (const control of els.bomControls.querySelectorAll("input,select,button")) control.disabled = busy;
   els.bomVersion.disabled = busy || !state.bom.versions.length;
+  const version = selectedVersion();
   for (const control of els.bomAdmin.querySelectorAll("input,select,button")) control.disabled = busy || loading;
+  els.bomCloneVersion.disabled = busy || loading || version?.status !== "approved";
+  els.bomApproveVersion.disabled = busy || loading || version?.status !== "draft";
+  els.bomNoteForm.hidden = !version;
   els.bomItemFields.disabled = busy || loading || state.bom.editorMode === "delete";
   els.bomCreateComponentVersion.disabled = busy || loading || !els.bomComponentProduct.value;
   els.bomItemSave.disabled = busy || loading || (state.bom.editorMode !== "delete" && (state.bom.componentLoading || !els.bomComponentVersion.value));
@@ -92,6 +96,15 @@ function renderResults() {
   els.bomResults.hidden = false;
 }
 
+function renderHistory(result) {
+  if (result.status === "rejected") { els.bomHistoryEntries.textContent = "Не удалось загрузить историю."; return; }
+  const labels = { add: "добавление", remove: "удаление", replace: "замена", change_quantity: "изменение нормы/порядка", approve: "утверждение", clone: "копирование", note: "примечание" };
+  els.bomHistoryEntries.innerHTML = result.value.length ? result.value.map((change) => `<article class="bom-direct-row"><div>
+    <strong>${escapeHtml(change.description)}</strong><p>${escapeHtml(change.reason)}</p>
+    <small>${escapeHtml(change.created_at)} · ${change.operations.map((operation) => labels[operation.operation] ?? operation.operation).map(escapeHtml).join(", ")}</small>
+  </div></article>`).join("") : "История пока пуста.";
+}
+
 async function reloadBom(reset = false) {
   const requestId = ++state.bom.requestId;
   const session = state.bom.sessionId;
@@ -108,9 +121,10 @@ async function reloadBom(reset = false) {
       payload.version_id = state.bom.versionId;
     }
     const productId = state.bom.product.id;
-    const [tree, calculation] = await Promise.allSettled([
+    const [tree, calculation, history] = await Promise.allSettled([
       fetchJson(`/database/products/${productId}/bom?${query}`),
       submitJson(`/database/products/${productId}/bom/calculate`, payload),
+      state.bom.versionId === null ? Promise.resolve([]) : fetchJson(`/database/product-versions/${state.bom.versionId}/changes`),
     ]);
     if (!current(session) || requestId !== state.bom.requestId) return;
     if (tree.status === "rejected") throw tree.reason;
@@ -118,6 +132,7 @@ async function reloadBom(reset = false) {
     state.bom.tree = tree.value;
     state.bom.calculation = calculation.status === "fulfilled" ? calculation.value : null;
     renderResults();
+    renderHistory(history);
     renderAdmin();
     if (reset) resetEditor();
     status(calculation.status === "fulfilled" ? "Расчёт выполнен." : `Ошибка сводных норм: ${calculation.reason.message}`, calculation.status === "rejected");
@@ -143,6 +158,8 @@ async function openBom(productId) {
   els.bomDescription.textContent = "";
   els.bomQuantity.value = "1";
   els.bomVersionForm.reset();
+  els.bomNoteForm.reset();
+  els.bomHistoryEntries.textContent = "Загрузка…";
   if (!els.bomDialog.open) els.bomDialog.showModal();
   refreshLocks();
   status("Загрузка изделия…");
@@ -286,6 +303,13 @@ async function createComponentVersion() {
   finally { if (current(session)) { state.bom.busy = false; refreshLocks(); } }
 }
 
+function versionAction(action, selectCreatedVersion) {
+  if (state.bom.versionId === null) return;
+  const reason = els.bomVersionForm.elements.reason.value.trim();
+  if (!reason) { status("Укажите причину действия с версией.", true); els.bomVersionForm.elements.reason.focus(); return; }
+  mutate(() => requestJson(`/database/product-versions/${state.bom.versionId}/${action}`, "POST", { reason }), selectCreatedVersion);
+}
+
 export function initBom() {
   document.addEventListener("click", (event) => {
     const target = event.target.closest('[data-action="view-bom"]');
@@ -308,6 +332,16 @@ export function initBom() {
     const reason = els.bomVersionForm.elements.reason.value.trim();
     if (!reason) { status("Укажите причину новой версии.", true); return; }
     mutate(() => requestJson("/database/product-versions", "POST", { product_id: state.bom.product.id, reason }), true);
+  });
+  els.bomCloneVersion.addEventListener("click", () => versionAction("draft", true));
+  els.bomApproveVersion.addEventListener("click", () => versionAction("approve", false));
+  els.bomNoteForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (state.bom.versionId === null) return;
+    const description = els.bomNoteForm.elements.description.value.trim();
+    const reason = els.bomNoteForm.elements.reason.value.trim();
+    if (!description || !reason) { status("Укажите описание и причину примечания.", true); return; }
+    mutate(() => requestJson(`/database/product-versions/${state.bom.versionId}/changes`, "POST", { description, reason }));
   });
   els.bomFindComponent.addEventListener("click", findComponents);
   els.bomComponentSearch.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); findComponents(); } });

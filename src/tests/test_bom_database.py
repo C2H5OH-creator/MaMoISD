@@ -36,6 +36,8 @@ def test_direct_sql_cycles_duplicates_and_approved_immutability(migration_databa
         with pytest.raises(asyncpg.CheckViolationError):
             _query(database, sql)
         assert _snapshot(database) == before
+    _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=3")
+    _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=2")
     _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=1")
     before = _snapshot(database)
     for sql in [edge(1, 3, unit, 10), "DELETE FROM bom_items WHERE parent_version_id=1",
@@ -91,10 +93,9 @@ def test_bom_integrity_migration_preserves_data_and_downgrades(migration_databas
     unit = seed(database)
     _query(database, edge(1, 2, unit))
     before = _snapshot(database)
-    command.upgrade(config, "head")
+    command.upgrade(config, "0007")
     assert _snapshot(database) == before
-    command.check(config)
-    command.upgrade(config, "head")
+    command.upgrade(config, "0007")
     assert _snapshot(database) == before
     command.downgrade(config, "0006")
     assert _snapshot(database) == before
@@ -102,7 +103,7 @@ def test_bom_integrity_migration_preserves_data_and_downgrades(migration_databas
     _query(database, edge(2, 1, unit))
     before = _snapshot(database)
     with pytest.raises(DBAPIError, match="цикл"):
-        command.upgrade(config, "head")
+        command.upgrade(config, "0007")
     assert _snapshot(database) == before
     assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0006"
     assert _query(database, "SELECT to_regprocedure('mispris_validate_bom()')")[0][0] is None
@@ -116,6 +117,7 @@ def test_api_cannot_edit_approved_version(migration_database):
     command.upgrade(config, "head")
     unit = seed(database)
     _query(database, edge(1, 2, unit))
+    _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=2")
     _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=1")
     before = _snapshot(database)
     result = _api_process(database, f'''

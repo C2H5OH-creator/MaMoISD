@@ -62,6 +62,12 @@ product_versions_table = Table(
     Column("base_version_id", Integer, ForeignKey(
         "product_versions.id", ondelete="RESTRICT", name="fk_product_versions_base_version_id",
     )),
+    Column("source_version_id", Integer, ForeignKey(
+        "product_versions.id", ondelete="RESTRICT", name="fk_product_versions_source_version_id",
+    )),
+    Column("snapshot", JSONB),
+    CheckConstraint("source_version_id IS NULL OR source_version_id <> id", name="ck_product_versions_not_own_source"),
+    CheckConstraint("(status='draft' AND snapshot IS NULL) OR (status='approved' AND snapshot IS NOT NULL AND jsonb_typeof(snapshot)='object')", name="ck_product_versions_snapshot_status"),
     UniqueConstraint("product_id", "version_number", name="uq_product_versions_product_number"),
     CheckConstraint("version_number >= 1", name="ck_product_versions_number_positive"),
     CheckConstraint("status IN ('draft','approved')", name="ck_product_versions_status"),
@@ -75,6 +81,7 @@ product_versions_table = Table(
         name="ck_product_versions_not_own_base",
     ),
 )
+Index("ix_product_versions_source_version_id", product_versions_table.c.source_version_id)
 Index("ix_product_versions_product_id", product_versions_table.c.product_id)
 Index("ix_product_versions_base_version_id", product_versions_table.c.base_version_id)
 

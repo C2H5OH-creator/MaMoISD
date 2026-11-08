@@ -202,3 +202,13 @@ BomTreeItemResponse. Обход и стоимость читаются одни�
 CALC_BOM не применяет его повторно. GET /bom принимает production_quantity, ограничения
 Decimal для query заданы явно. Браузерная приёмка — tests/browser_bom.py, подготовка
 демонстрационных данных на пустом локальном *_test — tests/seed_bom_ui.py.
+
+## Лабораторная №5: версии и снимки
+
+0008 и замороженный SQL-файл добавляют snapshots/source_version_id и защиту истории.
+В существующий модуль BOM добавлены approve_product_version, create_draft_from_version,
+register_change и список истории изделия. Общий CTE читает approved-ветви из снимков.
+Роутер, модели и карточка расширены действиями утверждения/копирования/примечаний.
+Проверки: test_bom_versions.py, test_version_migration.py, tests/browser_versions.py.
+Исторические ревизии не менялись; тест миграции 0007 закреплён именно на 0007,
+проверка текущего head и новых ограничений выполняется отдельными тестами.

@@ -18,6 +18,7 @@ def test_find_bom_prefers_approved_and_reads_modification_snapshot_once(migratio
     _query(database, "INSERT INTO product_versions(product_id,version_number) VALUES (1,1),(2,1),(1,2)")
     unit = _query(database, "SELECT id FROM measurement_units WHERE short_name='ч'")[0][0]
     _query(database, f"INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id) VALUES (1,2,2,{unit}),(3,2,10,{unit})")
+    _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=2")
     _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=1")
     _query(database, "INSERT INTO product_versions(product_id,version_number,base_version_id) VALUES (3,1,1)")
     _query(database, f"INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id,is_base) VALUES (4,2,2,{unit},true)")
@@ -54,6 +55,7 @@ def test_calculation_of_approved_version_is_repeatable_and_read_only(migration_d
     _query(database, "INSERT INTO product_versions(product_id,version_number) VALUES (1,1),(2,1),(3,1)")
     unit = _query(database, "SELECT id FROM measurement_units WHERE short_name='ч'")[0][0]
     _query(database, f"INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id) VALUES (1,2,2,{unit})")
+    _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=2")
     _query(database, "UPDATE product_versions SET status='approved',approved_at=now() WHERE id=1")
     _query(database, "INSERT INTO product_versions(product_id,version_number) VALUES (1,2)")
     _query(database, f"INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id) VALUES (4,3,3,{unit})")

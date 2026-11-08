@@ -8,14 +8,9 @@ from src.db.engine import get_session_factory
 from src.db.errors import TreeError
 
 _CALCULATE_BOM_SQL = text(BOM_TREE_CTE + """
-    , category_scope(id) AS (
-        SELECT id FROM categories WHERE id = :category_id
-        UNION ALL
-        SELECT c.id FROM categories c JOIN category_scope s ON c.parent_id = s.id
-    ), selected_leaves AS (
+    , selected_leaves AS (
         SELECT * FROM priced
-        WHERE is_leaf AND (CAST(:category_id AS integer) IS NULL
-                           OR category_id IN (SELECT id FROM category_scope))
+        WHERE is_leaf AND (CAST(:category_id AS integer) IS NULL OR :category_id = ANY(category_path))
     ), unit_conflicts AS (
         SELECT product_id FROM selected_leaves
         GROUP BY product_id HAVING count(DISTINCT unit_id) > 1

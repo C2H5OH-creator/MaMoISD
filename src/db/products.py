@@ -68,6 +68,7 @@ async def create_product(
     quantity: int,
     description: str | None,
     parameter_values: list[dict[str, object]],
+    product_kind: str = "component",
 ) -> dict[str, object]:
     async with get_session_factory()() as session:
         category = await _get_category_row(session, category_id)
@@ -84,6 +85,7 @@ async def create_product(
             insert(products_table)
             .values(
                 category_id=category_id,
+                product_kind=product_kind,
                 name=name.strip(),
                 price=price,
                 quantity=quantity,
@@ -140,6 +142,7 @@ async def get_product(product_id: int) -> dict[str, object]:
             "category_id": int(product["category_id"]),
             "price": product["price"],
             "status": str(product["status"]),
+            "product_kind": str(product["product_kind"]),
             "quantity": int(product["quantity"]),
             "description": product["description"],
             "parameter_values": [
@@ -157,6 +160,7 @@ async def update_product(
     quantity: int,
     description: str | None,
     parameter_values: list[dict[str, object]],
+    product_kind: str | None = None,
 ) -> dict[str, object]:
     async with get_session_factory()() as session:
         product = await _get_product_row(session, product_id)
@@ -177,6 +181,7 @@ async def update_product(
             update(products_table)
             .where(products_table.c.id == product_id)
             .values(
+                product_kind=product_kind if product_kind is not None else product["product_kind"],
                 name=name.strip(),
                 price=price,
                 quantity=quantity,

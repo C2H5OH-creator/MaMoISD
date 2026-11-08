@@ -11,9 +11,11 @@ from sqlalchemy import (
     Numeric,
     String,
     Table,
+    Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = MetaData()
 
@@ -41,8 +43,103 @@ products_table = Table(
     Column("quantity", Integer, nullable=False, server_default="0"),
     Column("description", String(1000)),
     Column("status", String(10), nullable=False, server_default="draft"),
+    Column("product_kind", String(20), nullable=False, server_default="component"),
     CheckConstraint("price >= 0", name="ck_products_price_non_negative"),
     CheckConstraint("quantity >= 0", name="ck_products_quantity_non_negative"),
+)
+
+product_versions_table = Table(
+    "product_versions",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("product_id", Integer, ForeignKey(
+        "products.id", ondelete="RESTRICT", name="fk_product_versions_product_id",
+    ), nullable=False),
+    Column("version_number", Integer, nullable=False),
+    Column("status", String(10), nullable=False, server_default="draft"),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    Column("approved_at", DateTime),
+    Column("base_version_id", Integer, ForeignKey(
+        "product_versions.id", ondelete="RESTRICT", name="fk_product_versions_base_version_id",
+    )),
+    UniqueConstraint("product_id", "version_number", name="uq_product_versions_product_number"),
+    CheckConstraint("version_number >= 1", name="ck_product_versions_number_positive"),
+    CheckConstraint("status IN ('draft','approved')", name="ck_product_versions_status"),
+    CheckConstraint(
+        "(status = 'draft' AND approved_at IS NULL) OR "
+        "(status = 'approved' AND approved_at IS NOT NULL)",
+        name="ck_product_versions_approval_timestamp",
+    ),
+    CheckConstraint(
+        "base_version_id IS NULL OR base_version_id <> id",
+        name="ck_product_versions_not_own_base",
+    ),
+)
+Index("ix_product_versions_product_id", product_versions_table.c.product_id)
+Index("ix_product_versions_base_version_id", product_versions_table.c.base_version_id)
+
+bom_items_table = Table(
+    "bom_items",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("parent_version_id", Integer, ForeignKey(
+        "product_versions.id", ondelete="CASCADE", name="fk_bom_items_parent_version_id",
+    ), nullable=False),
+    Column("component_version_id", Integer, ForeignKey(
+        "product_versions.id", ondelete="RESTRICT", name="fk_bom_items_component_version_id",
+    ), nullable=False),
+    Column("quantity", Numeric(18, 6), nullable=False),
+    Column("for_quantity", Numeric(18, 6), nullable=False, server_default="1"),
+    Column("unit_id", Integer, ForeignKey(
+        "measurement_units.id", ondelete="RESTRICT", name="fk_bom_items_unit_id",
+    ), nullable=False),
+    Column("position", Integer, nullable=False, server_default="0"),
+    Column("is_base", Boolean, nullable=False, server_default="false"),
+    UniqueConstraint(
+        "parent_version_id", "component_version_id", name="uq_bom_items_parent_component",
+    ),
+    UniqueConstraint("parent_version_id", "position", name="uq_bom_items_parent_position"),
+    CheckConstraint("parent_version_id <> component_version_id", name="ck_bom_items_not_self"),
+    CheckConstraint(
+        "quantity > 0 AND quantity <> 'NaN'::numeric",
+        name="ck_bom_items_quantity_positive_finite",
+    ),
+    CheckConstraint(
+        "for_quantity > 0 AND for_quantity <> 'NaN'::numeric",
+        name="ck_bom_items_for_quantity_positive_finite",
+    ),
+    CheckConstraint("position >= 0", name="ck_bom_items_position_non_negative"),
+)
+Index(
+    "ix_bom_items_parent_position",
+    bom_items_table.c.parent_version_id,
+    bom_items_table.c.position,
+)
+Index("ix_bom_items_component_version_id", bom_items_table.c.component_version_id)
+
+specification_changes_table = Table(
+    "specification_changes",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("product_version_id", Integer, ForeignKey(
+        "product_versions.id", ondelete="CASCADE", name="fk_specification_changes_version_id",
+    ), nullable=False),
+    Column("description", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("operations", JSONB, nullable=False, server_default=func.jsonb_build_array()),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    CheckConstraint(
+        "btrim(description) <> '' AND btrim(reason) <> ''",
+        name="ck_specification_changes_text_not_blank",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(operations) = 'array'", name="ck_specification_changes_operations_array",
+    ),
+)
+Index(
+    "ix_specification_changes_version_created",
+    specification_changes_table.c.product_version_id,
+    specification_changes_table.c.created_at,
 )
 
 enumerations_table = Table(
@@ -244,6 +341,7 @@ for table, name, expression in [
     (products_table, "ck_products_name_not_blank", "btrim(name) <> ''"),
     (products_table, "ck_products_price_finite", "price <> 'NaN'::numeric"),
     (products_table, "ck_products_status", "status IN ('draft','active')"),
+    (products_table, "ck_products_product_kind", "product_kind IN ('material','part','component','assembly','complex','service')"),
     (parameters_table, "ck_parameters_text_not_blank", "btrim(code) <> '' AND btrim(name) <> ''"),
     (enumerations_table, "ck_enumerations_name_not_blank", "btrim(name) <> ''"),
     (enumeration_values_table, "ck_enumeration_values_value_not_blank", "item_type <> 'value' OR btrim(value) <> ''"),

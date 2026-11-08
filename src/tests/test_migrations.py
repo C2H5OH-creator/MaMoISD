@@ -8,6 +8,7 @@ from argparse import Namespace
 
 import pytest
 from alembic import command
+from asyncpg import CheckViolationError, UniqueViolationError
 from alembic.script import ScriptDirectory
 from alembic.util import CommandError
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -271,7 +272,7 @@ def test_specification_transfer_preserves_values_and_supports_downgrade(migratio
 
     command.upgrade(config, "head")
 
-    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0005"
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == ScriptDirectory.from_config(config).get_current_head()
     assert tuple(_query(database, "SELECT to_regclass('public.specifications'),to_regclass('public.product_specifications')")[0]) == (None, None)
     values = _query(database, """
         SELECT v.id,p.code,v.val_real,v.val_int,v.val_str,v.val_datetime,v.enum_value_id
@@ -306,10 +307,12 @@ def test_specification_transfer_preserves_values_and_supports_downgrade(migratio
     after = _snapshot(database)
     command.check(config)
 
+    command.downgrade(config, "0005")
+    after_0005 = _snapshot(database)
     command.downgrade(config, "0004")
-    typed_tables = set(after) - {"specifications", "product_specifications"}
+    typed_tables = set(after_0005) - {"specifications", "product_specifications"}
     assert {name: rows for name, rows in _snapshot(database).items() if name in typed_tables} == {
-        name: rows for name, rows in after.items() if name in typed_tables
+        name: rows for name, rows in after_0005.items() if name in typed_tables
     }
     assert _query(database, "SELECT count(*) FROM specifications")[0][0] == 0
     assert _query(database, "SELECT count(*) FROM product_specifications")[0][0] == 0
@@ -373,10 +376,97 @@ def test_original_database_can_be_adopted_and_upgraded_to_typed_catalog(migratio
     _create_existing_database(database, config)
     config.cmd_opts = Namespace(x=["adopt_existing=true"])
     command.upgrade(config, "head")
-    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == "0005"
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == ScriptDirectory.from_config(config).get_current_head()
     assert _query(database, "SELECT val_int FROM product_parameter_values WHERE parameter_id=1")[0][0] == 8
     assert _query(database, "SELECT enum_value_id FROM product_parameter_values WHERE parameter_id<>1")[0][0] == 1
     assert _query(database, "SELECT name FROM products")[0][0] == "Процессор"
     assert _query(database, "SELECT status FROM products")[0][0] == "draft"
     assert _query(database, "SELECT count(*) FROM parameters")[0][0] == 2
+    command.check(config)
+
+
+def test_bom_foundation_preserves_products_and_enforces_constraints(migration_database):
+    database, config = migration_database
+    command.upgrade(config, "0005")
+    _query(database, "INSERT INTO measurement_units(full_name,short_name) VALUES ('Штуки','шт')")
+    _query(database, """
+        INSERT INTO products(name,category_id,price,quantity)
+        VALUES ('Игровой компьютер',1,149610,1),('Процессор',1,22990,10)
+    """)
+    _query(database, "INSERT INTO parameters(code,name,parameter_type) VALUES ('cores','Ядра','integer')")
+    _query(database, "INSERT INTO category_parameters(category_id,parameter_id) VALUES (1,1)")
+    _query(database, "INSERT INTO product_parameter_values(product_id,parameter_id,val_int) VALUES (2,1,8)")
+    before_upgrade = _snapshot(database)
+    original_products = _query(
+        database, "SELECT id,name,category_id,price,quantity,status FROM products ORDER BY id",
+    )
+
+    command.upgrade(config, "head")
+
+    after_upgrade = _snapshot(database)
+    for table, rows in before_upgrade.items():
+        if table not in {"products", "measurement_units", "catalog_write_guard"}:
+            assert after_upgrade[table] == rows
+    assert _query(database, "SELECT count(*) FROM measurement_units WHERE short_name='ч'")[0][0] == 1
+    head = ScriptDirectory.from_config(config).get_current_head()
+    assert head == "0006"
+    assert _query(database, "SELECT version_num FROM alembic_version")[0][0] == head
+    assert [dict(row) for row in _query(database, "SELECT product_kind FROM products ORDER BY id")] == [
+        {"product_kind": "component"}, {"product_kind": "component"},
+    ]
+    assert _query(
+        database, "SELECT id,name,category_id,price,quantity,status FROM products ORDER BY id",
+    ) == original_products
+    _query(database, """
+        INSERT INTO product_versions(product_id,version_number,status,approved_at)
+        VALUES (1,1,'approved',now()),(2,1,'draft',NULL)
+    """)
+    _query(database, """
+        INSERT INTO bom_items(parent_version_id,component_version_id,quantity,for_quantity,unit_id,position)
+        VALUES (1,2,2.5,1,1,10)
+    """)
+    _query(database, """
+        INSERT INTO specification_changes(product_version_id,description,reason,operations)
+        VALUES (1,'Добавлен процессор','Начальная спецификация','[{"operation":"add","component_version_id":2}]')
+    """)
+    item = _query(database, "SELECT quantity,for_quantity,is_base FROM bom_items")[0]
+    assert str(item["quantity"]) == "2.500000"
+    assert str(item["for_quantity"]) == "1.000000"
+    assert item["is_base"] is False
+    assert _query(database, """
+        SELECT operations->0->>'operation' AS operation FROM specification_changes
+    """)[0][0] == "add"
+    command.check(config)
+
+    before_repeat = _snapshot(database)
+    command.upgrade(config, "head")
+    assert _snapshot(database) == before_repeat
+
+    invalid_statements = [
+        "INSERT INTO products(name,category_id,price,product_kind) VALUES ('Ошибка',1,1,'unknown')",
+        "INSERT INTO product_versions(product_id,version_number,status,approved_at) VALUES (1,2,'draft',now())",
+        "INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id,position) VALUES (1,2,-1,1,20)",
+        "INSERT INTO bom_items(parent_version_id,component_version_id,quantity,for_quantity,unit_id,position) VALUES (1,2,1,0,1,20)",
+        "INSERT INTO bom_items(parent_version_id,component_version_id,quantity,for_quantity,unit_id,position) VALUES (1,2,1,-1,1,20)",
+        "INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id,position) VALUES (1,1,1,1,20)",
+        "INSERT INTO specification_changes(product_version_id,description,reason) VALUES (1,' ','Причина')",
+    ]
+    for statement in invalid_statements:
+        with pytest.raises(CheckViolationError):
+            _query(database, statement)
+    with pytest.raises(UniqueViolationError):
+        _query(database, """
+            INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id,position)
+            VALUES (1,2,1,1,20)
+        """)
+
+    command.downgrade(config, "0005")
+    assert _query(database, """
+        SELECT to_regclass('public.product_versions'),to_regclass('public.bom_items'),
+               to_regclass('public.specification_changes')
+    """)[0][:] == (None, None, None)
+    assert _query(
+        database, "SELECT id,name,category_id,price,quantity,status FROM products ORDER BY id",
+    ) == original_products
+    command.upgrade(config, "head")
     command.check(config)

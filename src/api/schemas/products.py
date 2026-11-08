@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from src.api.schemas.bom import ProductKind
 from src.api.schemas.common import Money
 from src.api.schemas.product_parameters import (
     ProductParameterValueRequest,
@@ -18,6 +19,7 @@ class ProductResponse(BaseModel):
     name: str
     category_id: int
     price: Money
+    product_kind: ProductKind
     status: Literal["draft", "active"]
     quantity: int
     description: str | None
@@ -69,11 +71,19 @@ class ProductBaseRequest(BaseModel):
 
 
 class ProductCreateRequest(ProductBaseRequest):
+    product_kind: ProductKind = "component"
     category_id: int = Field(gt=0, examples=[3])
 
 
 class ProductUpdateRequest(ProductBaseRequest):
-    pass
+    product_kind: ProductKind | None = None
+
+    @field_validator("product_kind")
+    @classmethod
+    def validate_kind(cls, value: ProductKind | None) -> ProductKind:
+        if value is None:
+            raise ValueError("Вид изделия не может быть null")
+        return value
 
 
 class ProductMoveRequest(BaseModel):

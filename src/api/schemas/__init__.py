@@ -1,3 +1,12 @@
+from src.api.schemas.bom import (
+    BomItemCreateRequest,
+    BomItemResponse,
+    BomItemUpdateRequest,
+    ProductVersionCreateRequest,
+    ProductVersionResponse,
+    SpecificationChangeCreateRequest,
+    SpecificationChangeResponse,
+)
 from src.api.schemas.categories import (
     CategoryCreateRequest,
     CategoryMoveRequest,
@@ -52,6 +61,9 @@ from src.api.schemas.products import (
 )
 
 __all__ = [
+    "BomItemCreateRequest",
+    "BomItemResponse",
+    "BomItemUpdateRequest",
     "CategoryCreateRequest",
     "CategoryMoveRequest",
     "CategoryParameterCreateRequest",
@@ -91,4 +103,8 @@ __all__ = [
     "ProductResponse",
     "ProductStatusRequest",
     "ProductUpdateRequest",
+    "ProductVersionCreateRequest",
+    "ProductVersionResponse",
+    "SpecificationChangeCreateRequest",
+    "SpecificationChangeResponse",
 ]

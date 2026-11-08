@@ -74,13 +74,15 @@ def test_integrity_upgrade_and_downgrade_preserve_existing_values(migration_data
     database, config = migration_database
     command.upgrade(config, "0002")
     _seed(database)
+    # 0006 сохраняет существующий час; downgrade также не удаляет его.
+    _query(database, "INSERT INTO measurement_units(full_name,short_name,description) VALUES ('Час','ч','Существующая единица')")
     before = _snapshot(database)
     command.upgrade(config, "head")
     after = _snapshot(database)
     for table in before:
         if table not in {"products", "specifications", "product_specifications"}:
             assert after[table] == before[table], table
-    assert _query(database, "SELECT to_jsonb(p)-'status' AS row FROM products p ORDER BY (to_jsonb(p)-'status')::text") == before["products"]
+    assert _query(database, "SELECT to_jsonb(p)-'status'-'product_kind' AS row FROM products p ORDER BY (to_jsonb(p)-'status'-'product_kind')::text") == before["products"]
     assert _query(database, "SELECT status FROM products")[0][0] == "draft"
     command.check(config)
     command.downgrade(config, "0002")

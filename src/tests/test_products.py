@@ -300,3 +300,23 @@ def test_legacy_specifications_payload_is_rejected_without_data_loss(app_client,
     saved = app_client.get(f"/database/products/{product['id']}").json()
     assert saved["name"] == "Исходный товар"
     assert saved["parameter_values"][0]["val_str"] == "чёрный"
+
+
+def test_product_kind_roundtrip_and_patch_preserves_kind(app_client, admin_headers, root_category):
+    payload = dict(name="Сборка", category_id=root_category["id"], price="10", quantity=1,
+                   description=None, product_kind="assembly")
+    response = app_client.post("/database/products", json=payload, headers=admin_headers)
+    assert response.status_code == 201, response.text
+    product = response.json()
+    assert product["product_kind"] == "assembly"
+    product_id = product["id"]
+    update = {key: value for key, value in payload.items() if key not in {"category_id", "product_kind"}}
+    response = app_client.patch(f"/database/products/{product_id}", json=update, headers=admin_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["product_kind"] == "assembly"
+    assert app_client.get(f"/database/products/{product_id}").json()["product_kind"] == "assembly"
+    assert app_client.get("/database/products").json()["items"][0]["product_kind"] == "assembly"
+    response = app_client.patch(f"/database/products/{product_id}",
+                                json=update | {"product_kind": "service"}, headers=admin_headers)
+    assert response.status_code == 200, response.text
+    assert app_client.get(f"/database/products/{product_id}").json()["product_kind"] == "service"

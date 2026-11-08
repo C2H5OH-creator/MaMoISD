@@ -123,6 +123,7 @@ def _product_dict(row, values: list[dict[str, object]]) -> dict[str, object]:
         "category_id": int(row["category_id"]),
         "price": row["price"],
         "status": str(row["status"]),
+        "product_kind": str(row["product_kind"]),
         "quantity": int(row["quantity"]),
         "description": row["description"],
         "parameter_values": values,

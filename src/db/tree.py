@@ -89,6 +89,7 @@ async def get_tree() -> dict[str, object]:
                 "category_id": category_id,
                 "price": str(row["price"]),
                 "status": str(row["status"]),
+                "product_kind": str(row["product_kind"]),
                 "quantity": int(row["quantity"]),
                 "description": row["description"],
                 "parameter_values": values_by_product.get(int(row["id"]), []),

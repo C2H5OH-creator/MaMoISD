@@ -36,6 +36,7 @@ async def create_product_endpoint(payload: ProductCreateRequest) -> ProductRespo
     try:
         product = await create_product(
             category_id=payload.category_id,
+            product_kind=payload.product_kind,
             name=payload.name,
             price=payload.price,
             quantity=payload.quantity,
@@ -87,6 +88,7 @@ async def update_product_endpoint(
     try:
         product = await update_product(
             product_id,
+            product_kind=payload.product_kind,
             name=payload.name,
             price=payload.price,
             quantity=payload.quantity,

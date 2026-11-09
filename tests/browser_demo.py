@@ -89,8 +89,17 @@ def run(base_url, artifacts, chromium, admin, user):
                 expect(page.locator('#configurationMessage')).to_contain_text('Сохранённый вариант')
                 expect(page.locator('#bomTotalCost')).to_have_text(cost)
             expect(page.locator('#orderCreatePanel')).to_be_visible()
+            # Поля после показа сохранённого варианта не должны маскировать старый заказ.
+            page.locator('#configurationFields select').first.select_option(index=0)
+            expect(page.locator('#orderCreatePanel')).to_be_hidden()
+            expect(page.locator('#bomResults')).to_be_hidden()
+            page.locator('#configurationVariants').select_option(str(variants['64 ГБ, расширенная']))
+            page.locator('#configurationShowVariant').click()
+            expect(page.locator('#configurationMessage')).to_contain_text('Сохранённый вариант')
             # Создание заказа на выбранный вариант с выпуском 2.
             page.locator('#bomQuantity').fill('2')
+            expect(page.locator('#bomResults')).to_be_hidden()
+            expect(page.locator('#orderCreateButton')).to_be_disabled()
             page.locator('#bomControls button[type="submit"]').click()
             expect(page.locator('#bomTotalCost')).to_have_text(money('325960'))
             page.locator('#orderCreateButton').evaluate('(button) => { button.click(); button.click(); }')

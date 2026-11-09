@@ -1,5 +1,5 @@
 import { fetchJson, requestJson } from "./api.js";
-import { selectBomConfiguration } from "./bom.js";
+import { invalidateBomResult, selectBomConfiguration } from "./bom.js";
 import { els, isAdmin, state } from "./state.js";
 import { escapeHtml } from "./utils.js";
 
@@ -91,11 +91,17 @@ async function saveVariant() {
     await selectBomConfiguration({ template_id: template.id, variant_id: variant.id, configuration });
     if (current(key, requestId)) message("Вариант сохранён. Изменения параметров можно сохранить отдельным новым вариантом.");
   } catch (error) { if (current(key, requestId)) message(error.message, true); }
-  finally { if (current(key, requestId)) { state.configuration.busy = false; els.configurationSaveButton.disabled = false; } }
+  finally { if (els.bomDialog.open && context() === key) { state.configuration.busy = false; els.configurationSaveButton.disabled = false; } }
 }
 
 export function initConfiguration() {
   document.addEventListener("bom-context-ready", loadTemplates);
+  els.configurationFields.addEventListener("input", () => {
+    ++state.configuration.requestId;
+    els.configurationVariants.value = "";
+    invalidateBomResult({ clearConfiguration: true });
+    message("Параметры изменены. Рассчитайте или выберите вариант заново.");
+  });
   els.configurationTemplate.addEventListener("change", async () => {
     const requestId = ++state.configuration.requestId;
     const key = context();

@@ -164,3 +164,21 @@ def test_calculation_preserves_large_decimal_results(api, app_client, admin_head
     result = calculate(app_client,a['id'],production_quantity='3')
     assert Decimal(result['items'][0]['quantity']) == Decimal('2999999999999.999997')
     assert Decimal(result['total_cost']) == Decimal('29999999999969999970000.00000003')
+
+
+def test_fractional_norm_divides_after_production_and_nested_factors(api, app_client, admin_headers, root_category):
+    unit = api.create_unit('Штуки', 'шт')
+    leaf, middle, root = [api.create_product(root_category['id'], name, price='9')
+                          for name in ['Материал', 'Узел', 'Изделие']]
+    leaf_version = make_version(app_client, admin_headers, leaf['id'])
+    middle_version = make_version(app_client, admin_headers, middle['id'],
+                                  [make_item(leaf_version, unit, '1', '3')])
+    root_version = make_version(app_client, admin_headers, root['id'],
+                                [make_item(middle_version, unit, '1')])
+    result = calculate(app_client, root['id'], version_id=root_version['id'], production_quantity='3')
+    assert Decimal(result['items'][0]['quantity']) == 1
+    assert Decimal(result['total_cost']) == 9
+    tree = app_client.get(f"/database/products/{root['id']}/bom", params={
+        'version_id': root_version['id'], 'production_quantity': '3',
+    }).json()
+    assert Decimal(tree[-1]['calculated_quantity']) == 1

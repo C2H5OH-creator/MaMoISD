@@ -163,6 +163,18 @@ export async function selectBomConfiguration(selection) {
   return reloadBom();
 }
 
+// Изменение исходных данных делает даже ещё выполняющийся расчёт устаревшим.
+export function invalidateBomResult({ clearConfiguration = false } = {}) {
+  ++state.bom.requestId;
+  state.bom.loading = false;
+  state.bom.calculation = null;
+  if (clearConfiguration) state.bom.configurationSelection = null;
+  els.bomResults.hidden = true;
+  renderAdmin();
+  status("Данные изменены. Выполните расчёт заново.");
+  document.dispatchEvent(new Event("bom-context-ready"));
+}
+
 async function openBom(productId, preferredVersionId = null) {
   const session = ++state.bom.sessionId;
   ++state.bom.requestId;
@@ -363,6 +375,7 @@ export function initBom() {
   els.bomDialog.addEventListener("close", () => { ++state.bom.sessionId; ++state.bom.requestId; });
   document.addEventListener("auth-state-changed", () => { if (els.bomDialog.open) els.bomDialog.close(); });
   els.bomControls.addEventListener("submit", (event) => { event.preventDefault(); if (state.bom.product) reloadBom(); });
+  els.bomQuantity.addEventListener("input", () => invalidateBomResult());
   els.bomVersion.addEventListener("change", () => {
     state.bom.versionId = Number(els.bomVersion.value) || null;
     state.bom.configurationSelection = null;

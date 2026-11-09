@@ -23,13 +23,14 @@ BOM_TREE_CTE = """
         SELECT b.*, 1 AS level, ARRAY[b.id] AS path,
                ARRAY[b.parent_version_id, b.component_version_id] AS version_path,
                ARRAY[b.position, b.id] AS sort_path,
-               b.quantity / b.for_quantity * CAST(:production_quantity AS numeric) AS calculated_quantity
+               b.quantity * CAST(:production_quantity AS numeric) AS numerator,
+               b.for_quantity AS denominator
         FROM edges b JOIN selected_version v ON v.id = b.parent_version_id
         UNION ALL
         SELECT b.*, t.level + 1, t.path || b.id,
                t.version_path || b.component_version_id,
                t.sort_path || ARRAY[b.position, b.id],
-               t.calculated_quantity * (b.quantity / b.for_quantity)
+               t.numerator * b.quantity, t.denominator * b.for_quantity
         FROM tree t JOIN edges b ON b.parent_version_id = t.component_version_id
     ), metadata AS (
         SELECT v.id AS version_id,p.id AS product_id,
@@ -45,7 +46,8 @@ BOM_TREE_CTE = """
                  ) SELECT id FROM ancestors) END AS category_path
         FROM product_versions v JOIN products p ON p.id=v.product_id
     ), priced AS (
-        SELECT t.*,m.product_id,m.product_name,m.category_id,m.product_kind,m.price,m.designation,m.category_path,
+        SELECT t.*,t.numerator / t.denominator AS calculated_quantity,
+               m.product_id,m.product_name,m.category_id,m.product_kind,m.price,m.designation,m.category_path,
                NOT EXISTS (SELECT 1 FROM edges b WHERE b.parent_version_id=t.component_version_id) AS is_leaf
         FROM tree t JOIN metadata m ON m.version_id=t.component_version_id
     )
@@ -53,13 +55,12 @@ BOM_TREE_CTE = """
 
 # Сохранённый вариант содержит уже выбранные пути и количества на одну единицу.
 SNAPSHOT_BOM_CTE = """
-    WITH source AS (SELECT CAST(:snapshot AS jsonb) AS value),
+    WITH RECURSIVE source AS (SELECT CAST(:snapshot AS jsonb) AS value),
     selected_product AS (SELECT (value->>'product_id')::integer AS id FROM source),
     selected_version AS (SELECT (value->>'version_id')::integer AS id FROM source),
-    priced AS (
+    snapshot_items AS (
         SELECT s.id,s.parent_version_id,s.component_version_id,s.quantity,s.for_quantity,s.unit_id,s.position,s.is_base,
             s.unit_full_name,s.unit_short_name,s.unit_description,s.level,s.path,s.version_path,s.sort_path,
-            s.calculated_quantity*CAST(:production_quantity AS numeric) AS calculated_quantity,
             s.product_id,s.product_name,s.category_id,s.product_kind,s.price,s.designation,s.category_path,s.is_leaf
         FROM source CROSS JOIN LATERAL jsonb_to_recordset(source.value->'items') AS s(
             id integer,parent_version_id integer,component_version_id integer,quantity numeric,for_quantity numeric,
@@ -67,5 +68,15 @@ SNAPSHOT_BOM_CTE = """
             level integer,path integer[],version_path integer[],sort_path integer[],calculated_quantity numeric,
             product_id integer,product_name text,category_id integer,product_kind text,price numeric,designation text,
             category_path integer[],is_leaf boolean)
+    ), tree AS (
+        SELECT s.*, s.quantity * CAST(:production_quantity AS numeric) AS numerator,
+               s.for_quantity AS denominator
+        FROM snapshot_items s WHERE s.level = 1
+        UNION ALL
+        SELECT s.*, t.numerator * s.quantity, t.denominator * s.for_quantity
+        FROM tree t JOIN snapshot_items s ON s.path[1:cardinality(t.path)] = t.path
+             AND s.level = t.level + 1
+    ), priced AS (
+        SELECT t.*, t.numerator / t.denominator AS calculated_quantity FROM tree t
     )
 """

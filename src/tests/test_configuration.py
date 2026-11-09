@@ -186,3 +186,24 @@ def test_repeated_paths_and_empty_configured_assembly(app_client,admin_headers,c
     assert sum(Decimal(row['calculated_quantity']) for row in ram)==5
     assert Decimal(view['calculation']['items'][0]['quantity'])==5
     assert Decimal(view['calculation']['total_cost'])==500
+
+
+def test_variant_fractional_norm_uses_original_factors(api, app_client, admin_headers, root_category):
+    unit = api.create_unit('Штуки', 'шт')
+    leaf = api.create_product(root_category['id'], 'Деталь', price='9')
+    root = api.create_product(root_category['id'], 'Изделие')
+    leaf_version = approve(app_client, admin_headers, make_version(app_client, admin_headers, leaf['id']))
+    root_version = approve(app_client, admin_headers, make_version(
+        app_client, admin_headers, root['id'], [make_item(leaf_version, unit, '1', '3')]))
+    template = app_client.post(f"/database/product-versions/{root_version['id']}/configuration-templates",
+        headers=admin_headers, json={'name': 'Шаблон', 'parameters': [
+            {'code': 'size', 'name': 'Размер', 'type': 'enum', 'values': ['S']}], 'rules': []}).json()
+    variant_response = app_client.post(f"/database/configuration-templates/{template['id']}/variants",
+        headers=admin_headers, json={'name': 'Вариант', 'configuration': {'size': 'S'}})
+    assert variant_response.status_code == 201, variant_response.text
+    variant = variant_response.json()
+    result = app_client.post(f"/database/configuration-variants/{variant['id']}/calculate",
+                             json={'production_quantity': '3'})
+    assert result.status_code == 200, result.text
+    assert Decimal(result.json()['items'][0]['quantity']) == 1
+    assert Decimal(result.json()['total_cost']) == 9

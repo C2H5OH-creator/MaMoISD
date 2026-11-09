@@ -24,6 +24,14 @@ function renderCreateControl() {
   els.orderCreateHint.textContent = visible ? `Сохранённый вариант «${variant?.name ?? selection.variant_id}». Количество — из поля «Количество выпуска».` : "";
 }
 
+function quantityMatchesCalculation() {
+  try {
+    return positiveDecimal(els.bomQuantity.value) === state.bom.productionQuantity;
+  } catch {
+    return false;
+  }
+}
+
 async function loadOrders(reset = false) {
   if (reset) state.orders.offset = 0;
   const requestId = ++state.orders.requestId;
@@ -71,7 +79,7 @@ async function openOrder(orderId) {
 
 async function createOrder() {
   const selection = state.bom.configurationSelection;
-  if (!isAdmin() || !selection?.variant_id || state.orders.creating || state.bom.loading || !state.bom.calculation || els.bomResults.hidden) return;
+  if (!isAdmin() || !selection?.variant_id || state.orders.creating || state.bom.loading || !state.bom.calculation || els.bomResults.hidden || !quantityMatchesCalculation()) return;
   const session = state.bom.sessionId;
   const variantId = selection.variant_id;
   const current = () => els.bomDialog.open && session === state.bom.sessionId && state.bom.configurationSelection?.variant_id === variantId;

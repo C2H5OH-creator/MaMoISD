@@ -60,3 +60,36 @@ def test_configuration_migration_and_direct_sql_guards(migration_database):
     assert all(downgraded[table]==frozen[table] for table in before)
     assert _query(database,"SELECT to_regprocedure('mispris_build_configuration(integer,jsonb)')")[0][0] is None
     command.upgrade(config,'0010')
+
+
+def test_quantity_rules_migration_and_downgrade_safety(migration_database):
+    database, config = migration_database
+    command.upgrade(config, '0011')
+    unit = _query(database, "SELECT id FROM measurement_units WHERE short_name='ч'")[0][0]
+    for sql in [
+        "INSERT INTO products(name,category_id,price) VALUES ('Изделие',1,10),('Деталь',1,1)",
+        "INSERT INTO product_versions(product_id,version_number) VALUES (1,1),(2,1)",
+        f"INSERT INTO bom_items(parent_version_id,component_version_id,quantity,unit_id) VALUES (1,2,1,{unit})",
+        "UPDATE product_versions SET status='approved' WHERE id=2",
+        "UPDATE product_versions SET status='approved' WHERE id=1",
+    ]:
+        _query(database, sql)
+    parameters = [{'code': 'size', 'name': 'Размер', 'type': 'enum', 'values': ['S', 'L']}]
+    rules = [{'action': 'quantity', 'bom_item_id': 1, 'quantity': quantity,
+              'when': [{'parameter': 'size', 'operator': 'eq', 'value': value}]}
+             for value, quantity in [('S', '2'), ('L', '6')]]
+    insert = "INSERT INTO configuration_templates(product_version_id,name,parameters,rules) VALUES (1,'Шаблон',$1::jsonb,$2::jsonb)"
+    with pytest.raises(asyncpg.CheckViolationError):
+        _query(database, insert, json.dumps(parameters), json.dumps(rules))
+    command.upgrade(config, 'head')
+    command.downgrade(config, '0011')
+    with pytest.raises(asyncpg.CheckViolationError):
+        _query(database, insert, json.dumps(parameters), json.dumps(rules))
+    command.upgrade(config, 'head')
+    _query(database, insert, json.dumps(parameters), json.dumps(rules))
+    result = _query(database, "SELECT mispris_cfg_item_quantity($1::jsonb,$2::jsonb,$3::jsonb,1,1)",
+                    json.dumps(rules), json.dumps(parameters), json.dumps({'size': 'L'}))
+    assert result[0][0] == 6
+    with pytest.raises(Exception, match='Откат невозможен'):
+        command.downgrade(config, '0011')
+    assert _query(database, 'SELECT version_num FROM alembic_version')[0][0] == '0012'

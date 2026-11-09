@@ -107,9 +107,9 @@ class ConfigurationTemplateCreateRequest(ConfigurationModel):
     @model_validator(mode='after')
     def validate_unique(self):
         codes=[parameter.code for parameter in self.parameters]
-        targets=[(rule.action,rule.bom_item_id) for rule in self.rules if hasattr(rule,'bom_item_id')]
+        targets=[(rule.action,rule.bom_item_id) for rule in self.rules if hasattr(rule,'bom_item_id') and rule.action != 'quantity']
         if len(codes)!=len(set(codes)) or len(targets)!=len(set(targets)):
-            raise ValueError('Коды параметров и пары действие/позиция не должны повторяться')
+            raise ValueError('Коды параметров и пары include/exclude/позиция не должны повторяться')
         return self
 
 

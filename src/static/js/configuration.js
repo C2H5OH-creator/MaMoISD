@@ -22,7 +22,7 @@ function current(key, requestId) {
 
 function configurationValues() {
   return Object.fromEntries((selectedTemplate()?.parameters ?? []).map((parameter) => {
-    const value = els.configurationForm.elements[parameter.code].value.trim();
+    const value = els.configurationForm.elements.namedItem(parameter.code).value.trim();
     return [parameter.code, ["integer", "real"].includes(parameter.type) ? value.replace(",", ".") : value];
   }));
 }
@@ -127,7 +127,7 @@ export function initConfiguration() {
     const variant = state.configuration.variants.find((item) => item.id === Number(els.configurationVariants.value));
     const template = selectedTemplate();
     if (!variant || !template) { message("Выберите сохранённый вариант.", true); return; }
-    for (const [code, value] of Object.entries(variant.configuration)) els.configurationForm.elements[code].value = value;
+    for (const [code, value] of Object.entries(variant.configuration)) els.configurationForm.elements.namedItem(code).value = value;
     const key = context();
     const requestId = state.configuration.requestId;
     const ok = await selectBomConfiguration({ template_id: template.id, variant_id: variant.id, configuration: variant.configuration });

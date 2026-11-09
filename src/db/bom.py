@@ -175,13 +175,16 @@ async def delete_bom_item(item_id: int, *, reason: str) -> None:
 # UNION ALL сохраняет вхождения одного компонента на независимых ветвях.
 # Всё чтение, включая выбор версии и цены, выполняется в одном снимке PostgreSQL.
 FIND_BOM_RESULT_SQL = """
-    , costs AS (
-        SELECT t.*, (
-            SELECT coalesce(sum(leaf.calculated_quantity * leaf.price),0::numeric)
-            FROM priced leaf
-            WHERE leaf.is_leaf AND leaf.path[1:cardinality(t.path)] = t.path
-        ) AS line_cost
-        FROM priced t
+    , subtree_costs AS (
+        SELECT leaf.path[1:depth.n] AS path,
+               sum(leaf.calculated_quantity * leaf.price) AS line_cost
+        FROM priced leaf
+        CROSS JOIN LATERAL generate_subscripts(leaf.path, 1) AS depth(n)
+        WHERE leaf.is_leaf
+        GROUP BY leaf.path[1:depth.n]
+    ), costs AS (
+        SELECT t.*, coalesce(s.line_cost, 0::numeric) AS line_cost
+        FROM priced t LEFT JOIN subtree_costs s ON s.path = t.path
     )
     SELECT p.id AS root_product_id, v.id AS root_version_id, c.*,
            c.line_cost / c.calculated_quantity AS unit_price

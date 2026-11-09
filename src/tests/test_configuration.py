@@ -207,3 +207,39 @@ def test_variant_fractional_norm_uses_original_factors(api, app_client, admin_he
     assert result.status_code == 200, result.text
     assert Decimal(result.json()['items'][0]['quantity']) == 1
     assert Decimal(result.json()['total_cost']) == 9
+
+
+def test_multiple_quantity_rules_and_overlapping_conditions(app_client, admin_headers, configurable_pc):
+    fixture = configurable_pc
+    item_id = fixture['positions']['fan']
+    rules = [dict(action='quantity', bom_item_id=item_id, quantity=quantity,
+                  when=[condition('ram_gb', value)])
+             for value, quantity in [('32', '2'), ('64', '6')]]
+    url = f"/database/product-versions/{fixture['versions']['pc']['id']}/configuration-templates"
+    body = fixture['body'] | {'name': 'Несколько количеств', 'rules': rules}
+    response = app_client.post(url, headers=admin_headers, json=body)
+    assert response.status_code == 201, response.text
+    template_id = response.json()['id']
+    for configuration, quantity in [(CONFIG32, 2), (CONFIG64, 6)]:
+        response = app_client.post(f'/database/configuration-templates/{template_id}/preview',
+                                   json={'configuration': configuration})
+        assert response.status_code == 200, response.text
+        fan = next(item for item in response.json()['tree'] if item['id'] == item_id)
+        assert Decimal(fan['quantity']) == quantity
+        response = app_client.post(f'/database/configuration-templates/{template_id}/variants',
+                                   headers=admin_headers, json={'name': str(quantity), 'configuration': configuration})
+        assert response.status_code == 201, response.text
+    body['name'] = 'Пересекающиеся условия'
+    body['rules'].append(dict(action='quantity', bom_item_id=item_id, quantity='3', when=[]))
+    response = app_client.post(url, headers=admin_headers, json=body)
+    assert response.status_code == 201, response.text
+    template_id = response.json()['id']
+    for suffix, payload, headers in [
+        ('preview', {'configuration': CONFIG32}, {}),
+        ('variants', {'name': 'Конфликт', 'configuration': CONFIG32}, admin_headers),
+    ]:
+        response = app_client.post(f'/database/configuration-templates/{template_id}/{suffix}',
+                                   headers=headers, json=payload)
+        assert response.status_code == 400, response.text
+        assert 'несколько правил количества' in response.json()['detail']
+    assert app_client.get(f'/database/configuration-templates/{template_id}/variants').json() == []

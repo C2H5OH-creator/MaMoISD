@@ -1,0 +1,21 @@
+\babel@toc {russian}{}\relax 
+\babel@toc {english}{}\relax 
+\babel@toc {russian}{}\relax 
+\contentsline {section}{СОДЕРЖАНИЕ}{5}{section*.1}%
+\contentsline {section}{ПЕРЕЧЕНЬ СОКРАЩЕНИЙ И ОБОЗНАЧЕНИЙ}{6}{section*.2}%
+\contentsline {section}{ВВЕДЕНИЕ}{7}{section*.3}%
+\contentsline {section}{\numberline {1}Анализ предметной области}{8}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Общая характеристика предметной области и структура материальных спецификаций}{8}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Управление изменениями, модификациями и конфигурирование изделий}{9}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}Анализ состава изделий и расчёт сводных норм расхода}{10}{subsection.1.3}%
+\contentsline {subsection}{\numberline {1.4}Диаграмма вариантов использования}{11}{subsection.1.4}%
+\contentsline {section}{\numberline {2}Разработка объектной модели этапа проектирования}{14}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Архитектура информационной системы}{14}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Диаграмма классов}{15}{subsection.2.2}%
+\contentsline {section}{\numberline {3}Разработка модели хранения и процедур обработки}{19}{section.3}%
+\contentsline {subsection}{\numberline {3.1}ER-диаграмма}{19}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Процедуры поддержки бизнес-логики}{22}{subsection.3.2}%
+\contentsline {section}{\numberline {4}Разработка базы данных}{26}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Тестирование приложения}{26}{subsection.4.1}%
+\contentsline {section}{ЗАКЛЮЧЕНИЕ}{43}{section*.28}%
+\contentsline {section}{СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ}{44}{section*.29}%

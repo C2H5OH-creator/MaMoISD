@@ -1,0 +1,99 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\umlclass{category}{(0,0)}{6.5cm}{entity}{Category}{
+  \umlrow{+ id: int}
+  \umlrow{+ code: String}
+  \umlrow{+ name: String}
+  \umlrow{+ sort\_order: int}
+}{}
+\umlclass{product}{(8,0)}{6.5cm}{entity}{Product}{
+  \umlrow{+ id: int}
+  \umlrow{+ name: String}
+  \umlrow{+ product\_kind: ProductKind}
+  \umlrow{+ status: draft | active}
+  \umlrow{+ price: Decimal}
+  \umlrow{+ quantity: int}
+}{}
+\umlclass{version}{(16,0)}{6.5cm}{entity}{ProductVersion}{
+  \umlrow{+ id: int}
+  \umlrow{+ version\_number: int}
+  \umlrow{+ status: VersionStatus}
+  \umlrow{+ created\_at: DateTime}
+  \umlrow{+ approved\_at: DateTime[0..1]}
+  \umlrow{+ snapshot: JSON[0..1]}
+}{}
+\umlclass{unit}{(0,-4.8)}{6.5cm}{entity}{MeasurementUnit}{
+  \umlrow{+ id: int}
+  \umlrow{+ full\_name: String}
+  \umlrow{+ short\_name: String}
+  \umlrow{+ description: String[0..1]}
+}{}
+\umlclass{item}{(8,-4.8)}{6.5cm}{entity}{BomItem}{
+  \umlrow{+ id: int}
+  \umlrow{+ quantity: Decimal}
+  \umlrow{+ for\_quantity: Decimal}
+  \umlrow{+ position: int}
+  \umlrow{+ is\_base: bool}
+}{}
+\umlclass{change}{(16,-4.8)}{6.5cm}{entity}{SpecificationChange}{
+  \umlrow{+ id: int}
+  \umlrow{+ description: String}
+  \umlrow{+ reason: String}
+  \umlrow{+ operations: ChangeOperation[*]}
+  \umlrow{+ created\_at: DateTime}
+}{}
+\umlclass{service}{(0,-9.1)}{14.5cm}{service}{BomService}{
+  \umlrow{+ find\_bom(product\_id, version\_id, production\_quantity): Tree}
+  \umlrow{+ calculate\_bom(product\_id, version\_id, category\_id, production\_quantity): Norms}
+  \umlrow{+ create\_product\_version(product\_id, items, reason): ProductVersion}
+  \umlrow{+ create\_draft\_from\_version(version\_id, reason): ProductVersion}
+  \umlrow{+ approve\_product\_version(version\_id, reason): ProductVersion}
+  \umlrow{+ create\_modification(base\_version\_id, name, reason): (Product, ProductVersion)}
+  \umlrow{+ register\_change(version\_id, description, reason): SpecificationChange}
+}{}
+\umlclass{vstatus}{(16,-9.1)}{6.5cm}{enumeration}{VersionStatus}{
+  \umlrow{draft}
+  \umlrow{approved}
+}{}
+\umlclass{kind}{(16,-11.1)}{6.5cm}{enumeration}{ProductKind}{
+  \umlrow{material, part, component}
+  \umlrow{assembly, complex, service}
+}{}
+
+% Ассоциации: кратности отделены от линии и размещены внутри свободного зазора.
+\draw[uml association] (category.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (product.west |- category.east);
+\draw[uml association] (product.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (version.west |- product.east);
+\draw[uml association] ([xshift=1cm]category.north) -- ++(0,.6) -| ([xshift=-1cm]category.north);
+\node[uml label,above=2pt] at ($(category.north)+(0,.6)$) {parent: 0..1; children: 0..*};
+\draw[uml association] ([xshift=1.2cm]version.north) -- ++(0,.6) -| ([xshift=-.7cm]version.north);
+\node[uml label,above=2pt] at ($(version.north)+(.25,.6)$) {base: 0..1; modifications: 0..*};
+\draw[uml association] ([xshift=2.3cm]version.north) -- ++(0,1.25) -| ([xshift=-1.9cm]version.north);
+\node[uml label,above=2pt] at ($(version.north)+(.2,1.25)$) {source: 0..1; derived versions: 0..*};
+
+% Владение прямыми позициями и отдельная ссылка каждой позиции на версию компонента.
+\coordinate (owner-port) at ([yshift=-.35cm]version.west);
+\coordinate (owned-port) at ([yshift=.3cm]item.east);
+\coordinate (component-port) at ([yshift=-.3cm]item.east);
+\coordinate (component-version-port) at ([yshift=-.9cm]version.west);
+\draw[uml composition] (owner-port) -- (15.1,0 |- owner-port) |- (owned-port);
+\node[uml label,above=2pt] at ($(owner-port)+(-.45,0)$) {1};
+\node[uml label,left=2pt] at (15.1,-4.15) {0..*};
+\draw[uml association] (component-port) -- (15.6,0 |- component-port) |- (component-version-port);
+\node[uml label,above=2pt] at ($(component-port)+(.4,0)$) {0..*};
+\node[uml label,above=2pt] at ($(component-version-port)+(-.2,0)$) {1};
+\node[uml label,right=2pt] at (15.6,-4.35) {component};
+\draw[uml association] (unit.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (item.west |- unit.east);
+\draw[uml association] (version.south) --
+  node[uml label,pos=.2,right=2pt]{1}
+  node[uml label,pos=.8,right=2pt]{0..*} (change.north);
+\node[uml label,left=2pt] at ($(version.south)!.5!(change.north)$) {history};
+\draw[uml dependency] (service.north) -- ++(0,.6) -| (23.4,-8.5) |- (version.east);
+\node[uml note,text width=14.5cm] at (0,-12.8) {\textbf{UML:} сплошная линия --- ассоциация; закрашенный ромб --- композиция;
+пунктирная стрелка --- зависимость сервиса. Кратности относятся к концам связи.
+\texttt{base} и \texttt{source} --- роли ссылок на другие версии, а не подклассы изделия.};
+\end{tikzpicture}

@@ -1,0 +1,25 @@
+% UML-модель проектирования; entity не обозначает ORM-класс реализации.
+\tikzset{
+  uml class/.style={draw=black!70,fill=white,rounded corners=1pt,inner sep=4pt,anchor=north west},
+  uml reference/.style={uml class,dashed},
+  uml association/.style={draw=black!75,line width=.55pt,rounded corners=2pt},
+  uml composition/.style={uml association,{Diamond[fill=black,length=2.4mm,width=1.8mm]}-},
+  uml dependency/.style={uml association,dashed,-{Straight Barb[length=2mm,width=1.5mm]}},
+  uml label/.style={font=\fontsize{7.5}{8.5}\selectfont,inner sep=0pt,outer sep=0pt,align=center},
+  uml note/.style={anchor=north west,align=left,font=\fontsize{9}{11}\selectfont,text width=6.5cm}
+}
+% Стиль, имя узла, координаты, ширина, стереотип, имя класса, атрибуты, операции.
+\newcommand{\umlclass}[8][uml class]{%
+  \node[#1] (#2) at #3 {\begin{minipage}{#4}
+    \centering\sffamily\fontsize{8}{9}\selectfont «#5»\par
+    {\bfseries\fontsize{9.5}{11}\selectfont #6\par}
+    \vspace{3pt}\hrule\vspace{3pt}
+    \raggedright\normalfont\fontsize{9}{10.4}\selectfont
+    \begin{tabular}{@{}l@{}}#7\end{tabular}
+    \if\relax\detokenize{#8}\relax\else
+      \par\vspace{3pt}\hrule\vspace{3pt}
+      \begin{tabular}{@{}l@{}}#8\end{tabular}
+    \fi
+  \end{minipage}};
+}
+\newcommand{\umlrow}[1]{\texttt{#1}\\}

@@ -1,0 +1,101 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\erdentity{units}{(0,0)}{measurement\_units}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{full\_name}{varchar(255)}
+  \erdfield{}{short\_name}{varchar(50)}
+  \erdfield{}{description?}{varchar(1000)}
+}
+\erdentity{cat}{(8,0)}{categories}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{FK}{parent\_id?}{int}
+  \erdfield{}{code}{varchar(64)}
+  \erdfield{}{sort\_order}{int}
+  \erdfield{FK}{quantity\_unit\_id?}{int}
+}
+\erdentity{prod}{(16,0)}{products}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{FK}{category\_id}{int}
+  \erdfield{}{price}{numeric(12,2)}
+  \erdfield{}{quantity}{int}
+  \erdfield{}{description?}{varchar(1000)}
+  \erdfield{}{status}{varchar(10)}
+  \erdfield{}{product\_kind}{varchar(20)}
+}
+\erdentity{enums}{(0,-4.6)}{enumerations}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{}{description?}{varchar(1000)}
+  \erdfield{}{created\_at}{timestamp}
+  \erdfield{}{updated\_at}{timestamp}
+}
+\erdentity{param}{(8,-4.6)}{parameters}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{code}{varchar(255)}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{}{description?}{varchar(1000)}
+  \erdfield{}{parameter\_type}{varchar(20)}
+  \erdfield{FK}{unit\_id?}{int}
+  \erdfield{FK}{enum\_id?}{int}
+}
+\erdentity{cp}{(16,-4.6)}{category\_parameters}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{category\_id}{int}
+  \erdfield{FK}{parameter\_id}{int}
+  \erdfield{}{priority}{int}
+  \erdfield{}{is\_required}{bool}
+  \erdfield{}{min\_value?}{numeric(18,6)}
+  \erdfield{}{max\_value?}{numeric(18,6)}
+}
+\erdentity{ev}{(0,-9.0)}{enumeration\_values}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{enum\_id}{int}
+  \erdfield{}{item\_type}{varchar(20)}
+  \erdfield{}{value?}{varchar(255)}
+  \erdfield{FK}{child\_enum\_id?}{int}
+  \erdfield{}{priority}{int}
+  \erdfield{}{description?}{varchar(1000)}
+  \erdfield{}{created\_at}{timestamp}
+  \erdfield{}{updated\_at}{timestamp}
+}
+\erdentity{pv}{(8,-9.0)}{product\_parameter\_values}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{product\_id}{int}
+  \erdfield{FK}{parameter\_id}{int}
+  \erdfield{}{val\_real?}{numeric(18,6)}
+  \erdfield{}{val\_int?}{int}
+  \erdfield{}{val\_str?}{varchar(1000)}
+  \erdfield{}{val\_datetime?}{timestamp}
+  \erdfield{FK}{enum\_value\_id?}{int}
+}
+
+% Подписи смещены от середины прямого участка, фон не перекрывает линию.
+\draw[erd link] (prod.west) -- node[erd label,midway,above=2pt]{N:1} (cat.east |- prod.west);
+\draw[erd link] (cat.west) -- node[erd label,midway,above=2pt]{N:0..1} (units.east |- cat.west);
+\draw[erd link] ([xshift=1cm]cat.north) -- ++(0,.6) -| ([xshift=-1cm]cat.north);
+\node[erd label,above=2pt] at ($(cat.north)+(0,.6)$) {parent\_id: N:0..1};
+\draw[erd link] (param.north) -- ++(0,.55) -| node[erd label,pos=.25,above=2pt]{unit\_id: N:0..1} (units.south);
+\draw[erd link] (param.west) -- node[erd label,midway,above=2pt]{N:0..1} (enums.east |- param.west);
+\draw[erd link] (cp.west) -- node[erd label,midway,above=2pt]{N:1} (param.east |- cp.west);
+\draw[erd link] (cp.north) -- (19.25,-4.05) -- node[erd label,midway,below=2pt]{category\_id: N:1} (15.3,-4.05) |- ([yshift=-.7cm]cat.east);
+\draw[erd link] ([xshift=-1.15cm]ev.north) -- node[erd label,midway,left=2pt]{enum\_id\\N:1} ([xshift=-1.15cm]enums.south);
+\draw[erd link] ([xshift=1.15cm]ev.north) -- node[erd label,midway,right=2pt]{child\_enum\_id\\N:0..1} ([xshift=1.15cm]enums.south);
+\draw[erd link] (pv.north) -- node[erd label,midway,right=2pt]{N:1} (param.south);
+\draw[erd link] (pv.west) -- node[erd label,midway,above=2pt]{N:0..1} (ev.east |- pv.west);
+\draw[erd link] (pv.east) -- ++(.5,0) |- (23.4,-8.45) |- (prod.east);
+\node[erd label,right=2pt] at (23.4,-5.2) {product\_id\\N:1};
+\node[erd note] at (16,-9) {\textbf{Обозначения}\\[3pt]
+PK --- первичный ключ; FK --- внешний ключ.\\
+? --- поле допускает NULL.\\
+Стрелка: от FK к PK.\\
+N --- 0..* строк дочерней таблицы.\\
+N:1 --- обязательная ссылка;\\
+N:0..1 --- необязательная ссылка.\\[5pt]
+\textbf{Уникальные пары}\\
+\texttt{category\_parameters}:\\
+(category\_id, parameter\_id).\\
+\texttt{product\_parameter\_values}:\\
+(product\_id, parameter\_id).\\[5pt]
+В значении параметра заполнено ровно одно поле \texttt{val\_*} либо \texttt{enum\_value\_id}.};
+\end{tikzpicture}

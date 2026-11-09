@@ -1,0 +1,95 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\umlclass[uml reference]{version}{(0,0)}{6.5cm}{entity; reference}{ProductVersion}{
+  \umlrow{+ id: int}
+}{}
+\umlclass[uml reference]{product}{(0,-1.9)}{6.5cm}{entity; reference}{Product}{
+  \umlrow{+ id: int}
+  \umlrow{+ name: String}
+}{}
+\umlclass{template}{(8,0)}{6.5cm}{entity; immutable}{ConfigurationTemplate}{
+  \umlrow{+ id: int}
+  \umlrow{+ name: String}
+  \umlrow{+ created\_at: DateTime}
+}{}
+\umlclass{variant}{(16,0)}{6.5cm}{entity; immutable}{ConfigurationVariant}{
+  \umlrow{+ id: int}
+  \umlrow{+ name: String}
+  \umlrow{+ configuration: Map<String,String>}
+  \umlrow{+ snapshot: JSON}
+  \umlrow{+ created\_at: DateTime}
+}{}
+\umlclass{parameter}{(0,-4.8)}{6.5cm}{value object}{ConfigurationParameter}{
+  \umlrow{+ code: String}
+  \umlrow{+ name: String}
+  \umlrow{+ type: enum | string | integer | real}
+  \umlrow{+ values: String[0..64]}
+  \umlrow{+ minimum: Decimal[0..1]}
+  \umlrow{+ maximum: Decimal[0..1]}
+}{}
+\umlclass{rule}{(8,-4.8)}{6.5cm}{union; discriminator=action}{ConfigurationRule}{
+  \umlrow{+ action: RuleAction}
+  \umlrow{+ when: ConfigurationCondition[0..32]}
+}{
+  \textit{variants: }\texttt{ConfigurationItemRule}\\
+  \umlrow{ConfigurationQuantityRule}
+  \umlrow{ConfigurationForbidRule}
+  \umlrow{ConfigurationRequireRule}
+}
+\umlclass{order}{(16,-4.8)}{6.5cm}{entity; immutable}{Order}{
+  \umlrow{+ id: int}
+  \umlrow{+ quantity: Decimal}
+  \umlrow{+ created\_at: DateTime}
+}{}
+\umlclass{condition}{(0,-9.8)}{6.5cm}{value object}{ConfigurationCondition}{
+  \umlrow{+ parameter: String}
+  \umlrow{+ operator: eq | in | gte | lte}
+  \umlrow{+ value: String | List<String>}
+}{}
+\umlclass{service}{(8,-9.8)}{14.5cm}{service}{ConfigurationService}{
+  \umlrow{+ create\_configuration\_template(version\_id, data): Template}
+  \umlrow{+ preview\_configuration(template\_id, configuration, production\_quantity): View}
+  \umlrow{+ create\_configuration\_variant(template\_id, data): Variant}
+  \umlrow{+ create\_order(product\_id, variant\_id, quantity): Order}
+  \umlrow{+ get\_order\_specification(order\_id): OrderSpecification}
+}{}
+
+\draw[uml association] (version.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (template.west |- version.east);
+\draw[uml association] (template.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (variant.west |- template.east);
+\coordinate (parameters-owner) at ([xshift=-1cm]template.south);
+\draw[uml composition] (parameters-owner) -- (10.39,-4.1) --
+  node[uml label,pos=.15,above=2pt]{1}
+  node[uml label,pos=.85,above=2pt]{1..32} (3.39,-4.1) -- (parameter.north);
+\node[uml label,below=2pt] at (6.9,-4.1) {parameters};
+\coordinate (rules-owner) at ([xshift=1cm]template.south);
+\draw[uml composition] (rules-owner) --
+  node[uml label,pos=.2,right=2pt]{1}
+  node[uml label,pos=.8,right=2pt]{0..128} (rule.north -| rules-owner);
+\node[uml label,left=2pt] at ($(rules-owner)!.5!(rule.north -| rules-owner)$) {rules};
+\draw[uml association] (variant.south) --
+  node[uml label,pos=.2,right=2pt]{1}
+  node[uml label,pos=.8,right=2pt]{0..*} (order.north);
+\node[uml label,left=2pt] at ($(variant.south)!.5!(order.north)$) {variant};
+\draw[uml association] (product.west) -- ++(-.65,0) |- (23.4,-9.2) |- (order.east);
+\node[uml label,above=2pt] at ($(product.west)+(-.3,0)$) {1};
+\node[uml label,above=2pt] at ($(order.east)+(.35,0)$) {0..*};
+\node[uml label,below=2pt] at (16.1,-9.2) {product};
+\draw[uml composition] (rule.west) -- ++(-.65,0) |- (6.1,-9.4) -- (6.1,0 |- condition.north);
+\node[uml label,above=2pt] at ($(rule.west)+(-.3,0)$) {1};
+\node[uml label,right=2pt] at (7.35,-8.8) {conditions};
+\node[uml label,right=2pt] at (6.1,-9.6) {0..*};
+\draw[uml association] (parameter.south) --
+  node[uml label,pos=.2,left=2pt]{1}
+  node[uml label,pos=.8,left=2pt]{0..*} (condition.north);
+\node[uml label,right=2pt] at ($(parameter.south)!.45!(condition.north)$) {по code};
+\draw[uml dependency] ([xshift=4cm]service.north) -- (order.south);
+\node[uml note,text width=6.5cm] at (0,-12.3) {\textbf{Условия:} \texttt{when} --- до 32;
+\texttt{requirements} у \texttt{require} --- от 1 до 32. Параметр разрешается по коду в пределах шаблона.};
+\node[uml note,text width=14.5cm] at (8,-12.7) {\textbf{Варианты правил:}
+\texttt{include/exclude} --- позиция состава; \texttt{quantity} --- замена расхода;
+\texttt{forbid} --- запрет; \texttt{require} --- обязательные условия.
+\texttt{ConfigurationRule} --- размеченное объединение четырёх типов правил.};
+\end{tikzpicture}

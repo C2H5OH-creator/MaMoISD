@@ -1,0 +1,61 @@
+% Таблицы сверены с src/db/bom.py, bom_calculation.py, modifications.py
+% и хранимыми функциями миграций 0003, 0008, 0010.
+\begingroup
+\small
+\setstretch{1.05}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\setlength{\LTleft}{0pt plus 1fill}
+\setlength{\LTright}{0pt plus 1fill}
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{.27\textwidth}|>{\raggedright\arraybackslash}p{.30\textwidth}|>{\raggedright\arraybackslash}p{\dimexpr .43\textwidth-6\tabcolsep-4\arrayrulewidth\relax}|}
+\caption{Основные операции обработки спецификаций}\label{tab:bom-operations}\\
+\hline
+\textbf{Операция / обработчик} & \textbf{Параметры} & \textbf{Назначение и результат} \\ \hline
+\endfirsthead
+\multicolumn{3}{@{}l}{Продолжение таблицы~\thetable}\\
+\hline
+\textbf{Операция / обработчик} & \textbf{Параметры} & \textbf{Назначение и результат} \\ \hline
+\endhead
+\endfoot
+\endlastfoot
+\texttt{FIND\_\allowbreak BOM}\newline (\texttt{find\_\allowbreak bom}) & \texttt{product\_\allowbreak id}: \texttt{integer}\newline \texttt{version\_\allowbreak id}: \texttt{integer} (необязательный)\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)} (по умолчанию 1) & Полное дерево состава выбранной версии: уровни вложенности, пути, нормы и стоимость на заданный выпуск. Повторные вхождения компонента сохраняются. Результат – список позиций дерева. \\ \hline
+\texttt{CALC\_\allowbreak BOM}\newline (\texttt{calculate\_\allowbreak bom}) & \texttt{product\_\allowbreak id}: \texttt{integer}\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)}\newline \texttt{version\_\allowbreak id}: \texttt{integer} (необязательный)\newline \texttt{category\_\allowbreak id}: \texttt{integer} (необязательный) & Сводные нормы конечных компонентов по всем путям. Фильтр класса включает потомков. Результат содержит количества, единицы, стоимость материалов и работ, общий итог. Разные единицы одного компонента не суммируются. \\ \hline
+\texttt{CREATE\_\allowbreak MODIFICATION}\newline (\texttt{create\_\allowbreak modification}) & \texttt{base\_\allowbreak version\_\allowbreak id}: \texttt{integer}\newline \texttt{name}: \texttt{varchar(255)}\newline \texttt{reason}: \texttt{text} & Атомарно создаёт отдельное изделие и его первую черновую версию, копирует прямые позиции утверждённой базы и регистрирует историю. Результат – новое изделие и версия с базовой ссылкой. Ошибка откатывает транзакцию. \\ \hline
+\texttt{REGISTER\_\allowbreak CHANGE}\newline (\texttt{register\_\allowbreak change}) & \texttt{version\_\allowbreak id}: \texttt{integer}\newline \texttt{description}: \texttt{text}\newline \texttt{reason}: \texttt{text} & Добавляет примечание к существующей версии и возвращает запись истории. Операции изменения состава фиксируются автоматически в своих транзакциях. Создание новой версии для каждого изменения не требуется. \\ \hline
+\end{longtable}
+\endgroup
+
+Входные расходы и количества ограничены типом \texttt{numeric(18,6)}. Рекурсивные произведения и суммы вычисляются в \texttt{numeric} без промежуточного округления; JSON-ответы передают десятичные значения строками. Если версия не указана, выбирается последняя утверждённая, а при её отсутствии – последняя черновая.
+
+Основные хранимые функции PostgreSQL приведены в таблице~\ref{tab:stored-bom-functions}. Они вызываются из запросов и триггеров при утверждении версий и обработке конфигураций.
+
+% Таблицы сверены с src/db/bom.py, bom_calculation.py, modifications.py
+% и хранимыми функциями миграций 0003, 0008, 0010.
+\begingroup
+\small
+\setstretch{1.05}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\setlength{\LTleft}{0pt plus 1fill}
+\setlength{\LTright}{0pt plus 1fill}
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{.27\textwidth}|>{\raggedright\arraybackslash}p{.30\textwidth}|>{\raggedright\arraybackslash}p{\dimexpr .43\textwidth-6\tabcolsep-4\arrayrulewidth\relax}|}
+\caption{Хранимые функции PostgreSQL подсистемы спецификаций}\label{tab:stored-bom-functions}\\
+\hline
+\textbf{Функция} & \textbf{Параметры} & \textbf{Назначение и результат} \\ \hline
+\endfirsthead
+\multicolumn{3}{@{}l}{Продолжение таблицы~\thetable}\\
+\hline
+\textbf{Функция} & \textbf{Параметры} & \textbf{Назначение и результат} \\ \hline
+\endhead
+\endfoot
+\endlastfoot
+\texttt{mispris\_\allowbreak lock\_\allowbreak catalog} & Нет параметров & Блокирует служебную строку каталога и увеличивает её ревизию, сериализуя конкурирующие записи. Блокировка удерживается до конца транзакции. Результат – \texttt{void}. \\ \hline
+\texttt{mispris\_\allowbreak capture\_\allowbreak version} & \texttt{p\_\allowbreak id}: \texttt{integer} & Формирует снимок версии: метаданные изделия, прямые позиции, нормы и единицы. При утверждении результат сохраняется в поле \texttt{snapshot}. Возвращает \texttt{jsonb}. \\ \hline
+\texttt{mispris\_\allowbreak validate\_\allowbreak version\_\allowbreak units} & \texttt{p\_\allowbreak id}: \texttt{integer} & Проверяет единицы конечных компонентов по всей глубине состава перед утверждением. При несовместимых единицах вызывает ошибку. Возвращает \texttt{void}. \\ \hline
+\texttt{mispris\_\allowbreak cfg\_\allowbreak validate\_\allowbreak values} & \texttt{parameters}: \texttt{jsonb}\newline \texttt{configuration}: \texttt{jsonb} & Проверяет полноту конфигурации, типы значений, допустимые списки и числовые диапазоны. Неизвестные параметры отклоняются. Возвращает \texttt{void} либо вызывает ошибку. \\ \hline
+\texttt{mispris\_\allowbreak cfg\_\allowbreak match} & \texttt{parameters}: \texttt{jsonb}\newline \texttt{configuration}: \texttt{jsonb}\newline \texttt{conditions}: \texttt{jsonb} & Вычисляет конъюнкцию условий \texttt{eq}, \texttt{in}, \texttt{gte}, \texttt{lte}. Пустой набор условий истинен. Возвращает \texttt{boolean}; при \texttt{configuration = NULL} проверяет определения условий. \\ \hline
+\texttt{mispris\_\allowbreak build\_\allowbreak configuration} & \texttt{template\_\allowbreak key}: \texttt{integer}\newline \texttt{selected\_\allowbreak values}: \texttt{jsonb} & Проверяет конфигурацию и ограничения, рекурсивно применяет включение, исключение и изменение количества на всех уровнях. Возвращает \texttt{jsonb} со снимком выбранного дерева на одну единицу выпуска. \\ \hline
+\end{longtable}
+\endgroup

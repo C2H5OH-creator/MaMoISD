@@ -44,6 +44,9 @@ products_table = Table(
     Column("description", String(1000)),
     Column("status", String(10), nullable=False, server_default="draft"),
     Column("product_kind", String(20), nullable=False, server_default="component"),
+    Column("typical_process_id", Integer, ForeignKey(
+        "typical_processes.id", ondelete="RESTRICT", name="fk_products_typical_process_id",
+    )),
     CheckConstraint("price >= 0", name="ck_products_price_non_negative"),
     CheckConstraint("quantity >= 0", name="ck_products_quantity_non_negative"),
 )
@@ -590,5 +593,88 @@ operation_resources_table = Table(
     CheckConstraint(
         "quantity > 0 AND quantity <> 'NaN'::numeric",
         name="ck_operation_resources_quantity_valid",
+    ),
+)
+
+# Типовые техпроцессы (ревизия 0015): неизменяемый шаблон операций и ресурсов-формул.
+typical_processes_table = Table(
+    "typical_processes",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code", String(64), nullable=False),
+    Column("name", String(255), nullable=False),
+    Column("description", String(1000)),
+    CheckConstraint("btrim(code) <> ''", name="ck_typical_processes_code_not_blank"),
+    CheckConstraint("btrim(name) <> ''", name="ck_typical_processes_name_not_blank"),
+)
+Index("uq_typical_processes_code_lower", func.lower(typical_processes_table.c.code), unique=True)
+
+typical_process_operations_table = Table(
+    "typical_process_operations",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("typical_process_id", Integer, ForeignKey(
+        "typical_processes.id", ondelete="CASCADE", name="fk_tp_operations_process_id",
+    ), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("operation_class_id", Integer, ForeignKey(
+        "operation_classes.id", ondelete="RESTRICT", name="fk_tp_operations_operation_class_id",
+    ), nullable=False),
+    Column("grc_id", Integer, ForeignKey(
+        "grcs.id", ondelete="RESTRICT", name="fk_tp_operations_grc_id",
+    ), nullable=False),
+    Column("profession_id", Integer, ForeignKey(
+        "professions.id", ondelete="RESTRICT", name="fk_tp_operations_profession_id",
+    ), nullable=False),
+    Column("qualification_id", Integer, ForeignKey(
+        "enumeration_values.id", ondelete="RESTRICT", name="fk_tp_operations_qualification_id",
+    ), nullable=False),
+    Column("setup_time", Numeric(18, 6), nullable=False),
+    Column("piece_time_base", Numeric(18, 6), nullable=False),
+    Column("piece_time_coef", Numeric(18, 6), nullable=False, server_default="0"),
+    Column("piece_time_parameter_id", Integer, ForeignKey(
+        "parameters.id", ondelete="RESTRICT", name="fk_tp_operations_piece_time_parameter_id",
+    )),
+    UniqueConstraint("typical_process_id", "position", name="uq_tp_operations_process_position"),
+    CheckConstraint("position >= 0", name="ck_tp_operations_position_non_negative"),
+    CheckConstraint(
+        "setup_time >= 0 AND setup_time <> 'NaN'::numeric",
+        name="ck_tp_operations_setup_time_valid",
+    ),
+    CheckConstraint(
+        "piece_time_base >= 0 AND piece_time_base <> 'NaN'::numeric",
+        name="ck_tp_operations_piece_time_base_valid",
+    ),
+    CheckConstraint(
+        "piece_time_coef >= 0 AND piece_time_coef <> 'NaN'::numeric",
+        name="ck_tp_operations_piece_time_coef_valid",
+    ),
+)
+
+typical_process_resources_table = Table(
+    "typical_process_resources",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("tp_operation_id", Integer, ForeignKey(
+        "typical_process_operations.id", ondelete="CASCADE", name="fk_tp_resources_operation_id",
+    ), nullable=False),
+    Column("product_id", Integer, ForeignKey(
+        "products.id", ondelete="RESTRICT", name="fk_tp_resources_product_id",
+    ), nullable=False),
+    Column("unit_id", Integer, ForeignKey(
+        "measurement_units.id", ondelete="RESTRICT", name="fk_tp_resources_unit_id",
+    ), nullable=False),
+    Column("quantity_base", Numeric(18, 6), nullable=False),
+    Column("quantity_coef", Numeric(18, 6), nullable=False, server_default="0"),
+    Column("parameter_id", Integer, ForeignKey(
+        "parameters.id", ondelete="RESTRICT", name="fk_tp_resources_parameter_id",
+    )),
+    CheckConstraint(
+        "quantity_base > 0 AND quantity_base <> 'NaN'::numeric",
+        name="ck_tp_resources_quantity_base_valid",
+    ),
+    CheckConstraint(
+        "quantity_coef >= 0 AND quantity_coef <> 'NaN'::numeric",
+        name="ck_tp_resources_quantity_coef_valid",
     ),
 )

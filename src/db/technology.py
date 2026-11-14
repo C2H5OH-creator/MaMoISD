@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.engine import get_session_factory
 from src.db.errors import TreeError
+from src.db.products import get_product
 from src.db.schema import (
     departments_table,
     enumeration_values_table,
@@ -488,8 +489,11 @@ async def create_route_operation(
     service_product_id: int | None = None,
 ) -> dict[str, object]:
     async with get_session_factory()() as session:
-        if await _get_row(session, products_table, product_id) is None:
+        product = await _get_row(session, products_table, product_id)
+        if product is None:
             raise TreeError(f"Изделие с id={product_id} не найдено")
+        if product["typical_process_id"] is not None:
+            raise TreeError("У изделия с типовым техпроцессом не может быть собственного маршрута")
         await _validate_route_operation_payload(
             session, kind=kind, position=position, operation_class_id=operation_class_id,
             grc_id=grc_id, profession_id=profession_id, qualification_id=qualification_id,
@@ -775,3 +779,441 @@ async def delete_operation_resource(resource_id: int) -> None:
         await session.commit()
         if result.rowcount == 0:
             raise TreeError(f"Ресурс операции с id={resource_id} не найден")
+
+
+# --- Типовые техпроцессы (0015): Flyweight-шаблон, ссылка и параметры у изделия ---
+
+from src.db.schema import (  # noqa: E402
+    category_parameters_table,
+    parameters_table,
+    typical_process_operations_table,
+    typical_process_resources_table,
+    typical_processes_table,
+)
+
+
+async def _typical_process_used(session: AsyncSession, typical_process_id: int) -> bool:
+    return await session.scalar(
+        _select(products_table.c.id).where(products_table.c.typical_process_id == typical_process_id)
+    ) is not None
+
+
+async def _require_typical_process_mutable(session: AsyncSession, typical_process_id: int) -> None:
+    if await _typical_process_used(session, typical_process_id):
+        raise TreeError("Типовой техпроцесс используется изделиями и неизменяем")
+
+
+async def create_typical_process(*, code: str, name: str, description: str | None = None) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        if await _code_taken(session, typical_processes_table, code):
+            raise TreeError(f"Нельзя сохранить типовой техпроцесс: обозначение '{code}' уже используется")
+        result = await session.execute(
+            pg_insert(typical_processes_table)
+            .values(code=code.strip(), name=name.strip(), description=description.strip() if description else None)
+            .returning(typical_processes_table)
+        )
+        await session.commit()
+        return dict(result.mappings().one())
+
+
+async def list_typical_processes() -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        rows = (await session.execute(
+            _select(typical_processes_table).order_by(typical_processes_table.c.id)
+        )).mappings().all()
+        return [dict(row) for row in rows]
+
+
+async def get_typical_process(typical_process_id: int) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        row = await _get_row(session, typical_processes_table, typical_process_id)
+        if row is None:
+            raise TreeError(f"Типовой техпроцесс с id={typical_process_id} не найден")
+        return dict(row)
+
+
+async def update_typical_process(
+    typical_process_id: int, *, code: str, name: str, description: str | None = None,
+) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        if await _get_row(session, typical_processes_table, typical_process_id) is None:
+            raise TreeError(f"Нельзя изменить типовой техпроцесс: id={typical_process_id} не найдено")
+        await _require_typical_process_mutable(session, typical_process_id)
+        if await _code_taken(session, typical_processes_table, code, exclude_id=typical_process_id):
+            raise TreeError(f"Нельзя сохранить типовой техпроцесс: обозначение '{code}' уже используется")
+        result = await session.execute(
+            update(typical_processes_table).where(typical_processes_table.c.id == typical_process_id)
+            .values(code=code.strip(), name=name.strip(), description=description.strip() if description else None)
+            .returning(typical_processes_table)
+        )
+        await session.commit()
+        return dict(result.mappings().one())
+
+
+async def delete_typical_process(typical_process_id: int) -> None:
+    async with get_session_factory()() as session:
+        if await _get_row(session, typical_processes_table, typical_process_id) is None:
+            raise TreeError(f"Нельзя удалить типовой техпроцесс: id={typical_process_id} не найдено")
+        await _require_typical_process_mutable(session, typical_process_id)
+        await session.execute(delete(typical_processes_table).where(typical_processes_table.c.id == typical_process_id))
+        await session.commit()
+
+
+async def _validate_production_employment(
+    session: AsyncSession,
+    *,
+    operation_class_id: int,
+    grc_id: int,
+    profession_id: int,
+    qualification_id: int,
+) -> None:
+    await _require_reference(session, operation_classes_table, operation_class_id, "Класс операции")
+    await _require_reference(session, grcs_table, grc_id, "ГРЦ")
+    await _require_reference(session, professions_table, profession_id, "Профессия")
+    qualification = await _get_row(session, enumeration_values_table, qualification_id)
+    if qualification is None:
+        raise TreeError(f"Значение квалификации с id={qualification_id} не найдено")
+    if qualification["item_type"] != "value":
+        raise TreeError("Квалификация должна быть конечным значением перечисления")
+
+
+def _tp_operation_columns():
+    return [
+        typical_process_operations_table.c.id,
+        typical_process_operations_table.c.typical_process_id,
+        typical_process_operations_table.c.position,
+        typical_process_operations_table.c.operation_class_id,
+        operation_classes_table.c.name.label("operation_class_name"),
+        typical_process_operations_table.c.grc_id,
+        grcs_table.c.name.label("grc_name"),
+        typical_process_operations_table.c.profession_id,
+        professions_table.c.name.label("profession_name"),
+        typical_process_operations_table.c.qualification_id,
+        enumeration_values_table.c.value.label("qualification"),
+        typical_process_operations_table.c.setup_time,
+        typical_process_operations_table.c.piece_time_base,
+        typical_process_operations_table.c.piece_time_coef,
+        typical_process_operations_table.c.piece_time_parameter_id,
+        parameters_table.c.code.label("piece_time_parameter_code"),
+    ]
+
+
+def _tp_operation_statement():
+    return (
+        _select(*_tp_operation_columns())
+        .select_from(typical_process_operations_table)
+        .outerjoin(operation_classes_table, operation_classes_table.c.id == typical_process_operations_table.c.operation_class_id)
+        .outerjoin(grcs_table, grcs_table.c.id == typical_process_operations_table.c.grc_id)
+        .outerjoin(professions_table, professions_table.c.id == typical_process_operations_table.c.profession_id)
+        .outerjoin(enumeration_values_table, enumeration_values_table.c.id == typical_process_operations_table.c.qualification_id)
+        .outerjoin(parameters_table, parameters_table.c.id == typical_process_operations_table.c.piece_time_parameter_id)
+    )
+
+
+async def _tp_position_taken(session, typical_process_id: int, position: int, exclude_id: int | None = None) -> bool:
+    stmt = _select(typical_process_operations_table.c.id).where(
+        typical_process_operations_table.c.typical_process_id == typical_process_id,
+        typical_process_operations_table.c.position == position,
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(typical_process_operations_table.c.id != exclude_id)
+    return await session.scalar(stmt) is not None
+
+
+async def create_typical_process_operation(
+    typical_process_id: int,
+    *,
+    position: int,
+    operation_class_id: int,
+    grc_id: int,
+    profession_id: int,
+    qualification_id: int,
+    setup_time: Decimal,
+    piece_time_base: Decimal,
+    piece_time_coef: Decimal = Decimal("0"),
+    piece_time_parameter_id: int | None = None,
+) -> dict[str, object]:
+    if position < 0:
+        raise TreeError("Номер позиции не может быть отрицательным")
+    if setup_time < 0:
+        raise TreeError("Тпз не может быть отрицательным")
+    if piece_time_base < 0:
+        raise TreeError("Базовое Тшт не может быть отрицательным")
+    if piece_time_coef < 0:
+        raise TreeError("Коэффициент Тшт не может быть отрицательным")
+    async with get_session_factory()() as session:
+        if await _get_row(session, typical_processes_table, typical_process_id) is None:
+            raise TreeError(f"Типовой техпроцесс с id={typical_process_id} не найден")
+        await _require_typical_process_mutable(session, typical_process_id)
+        await _validate_production_employment(
+            session, operation_class_id=operation_class_id, grc_id=grc_id,
+            profession_id=profession_id, qualification_id=qualification_id,
+        )
+        if piece_time_parameter_id is not None:
+            await _require_reference(session, parameters_table, piece_time_parameter_id, "Параметр")
+        if await _tp_position_taken(session, typical_process_id, position):
+            raise TreeError(f"Позиция {position} в типовом техпроцессе уже занята")
+        result = await session.execute(
+            pg_insert(typical_process_operations_table)
+            .values(
+                typical_process_id=typical_process_id, position=position,
+                operation_class_id=operation_class_id, grc_id=grc_id,
+                profession_id=profession_id, qualification_id=qualification_id,
+                setup_time=setup_time, piece_time_base=piece_time_base,
+                piece_time_coef=piece_time_coef, piece_time_parameter_id=piece_time_parameter_id,
+            )
+            .returning(typical_process_operations_table.c.id)
+        )
+        operation_id = result.scalar_one()
+        row = (await session.execute(
+            _tp_operation_statement().where(typical_process_operations_table.c.id == operation_id)
+        )).mappings().one()
+        await session.commit()
+        return dict(row)
+
+
+async def list_typical_process_operations(typical_process_id: int) -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        if await _get_row(session, typical_processes_table, typical_process_id) is None:
+            raise TreeError(f"Типовой техпроцесс с id={typical_process_id} не найден")
+        rows = (await session.execute(
+            _tp_operation_statement()
+            .where(typical_process_operations_table.c.typical_process_id == typical_process_id)
+            .order_by(typical_process_operations_table.c.position, typical_process_operations_table.c.id)
+        )).mappings().all()
+        return [dict(row) for row in rows]
+
+
+async def update_typical_process_operation(
+    operation_id: int,
+    *,
+    position: int,
+    operation_class_id: int,
+    grc_id: int,
+    profession_id: int,
+    qualification_id: int,
+    setup_time: Decimal,
+    piece_time_base: Decimal,
+    piece_time_coef: Decimal = Decimal("0"),
+    piece_time_parameter_id: int | None = None,
+) -> dict[str, object]:
+    if position < 0:
+        raise TreeError("Номер позиции не может быть отрицательным")
+    if setup_time < 0 or piece_time_base < 0 or piece_time_coef < 0:
+        raise TreeError("Времена и коэффициенты не могут быть отрицательными")
+    async with get_session_factory()() as session:
+        current = await _get_row(session, typical_process_operations_table, operation_id)
+        if current is None:
+            raise TreeError(f"Нельзя изменить операцию типового техпроцесса: id={operation_id} не найдено")
+        await _require_typical_process_mutable(session, current["typical_process_id"])
+        await _validate_production_employment(
+            session, operation_class_id=operation_class_id, grc_id=grc_id,
+            profession_id=profession_id, qualification_id=qualification_id,
+        )
+        if piece_time_parameter_id is not None:
+            await _require_reference(session, parameters_table, piece_time_parameter_id, "Параметр")
+        if await _tp_position_taken(session, current["typical_process_id"], position, exclude_id=operation_id):
+            raise TreeError(f"Позиция {position} в типовом техпроцессе уже занята")
+        await session.execute(
+            update(typical_process_operations_table).where(typical_process_operations_table.c.id == operation_id)
+            .values(
+                position=position, operation_class_id=operation_class_id, grc_id=grc_id,
+                profession_id=profession_id, qualification_id=qualification_id,
+                setup_time=setup_time, piece_time_base=piece_time_base,
+                piece_time_coef=piece_time_coef, piece_time_parameter_id=piece_time_parameter_id,
+            )
+        )
+        row = (await session.execute(
+            _tp_operation_statement().where(typical_process_operations_table.c.id == operation_id)
+        )).mappings().one()
+        await session.commit()
+        return dict(row)
+
+
+async def delete_typical_process_operation(operation_id: int) -> None:
+    async with get_session_factory()() as session:
+        current = await _get_row(session, typical_process_operations_table, operation_id)
+        if current is None:
+            raise TreeError(f"Нельзя удалить операцию типового техпроцесса: id={operation_id} не найдено")
+        await _require_typical_process_mutable(session, current["typical_process_id"])
+        await session.execute(delete(typical_process_operations_table).where(
+            typical_process_operations_table.c.id == operation_id
+        ))
+        await session.commit()
+
+
+def _tp_resource_statement():
+    return (
+        _select(
+            typical_process_resources_table.c.id,
+            typical_process_resources_table.c.tp_operation_id,
+            typical_process_resources_table.c.product_id,
+            products_table.c.name.label("product_name"),
+            typical_process_resources_table.c.unit_id,
+            measurement_units_table.c.short_name.label("unit_short_name"),
+            typical_process_resources_table.c.quantity_base,
+            typical_process_resources_table.c.quantity_coef,
+            typical_process_resources_table.c.parameter_id,
+            parameters_table.c.code.label("parameter_code"),
+        )
+        .select_from(typical_process_resources_table)
+        .outerjoin(products_table, products_table.c.id == typical_process_resources_table.c.product_id)
+        .outerjoin(measurement_units_table, measurement_units_table.c.id == typical_process_resources_table.c.unit_id)
+        .outerjoin(parameters_table, parameters_table.c.id == typical_process_resources_table.c.parameter_id)
+    )
+
+
+async def _tp_resource_mutable(session, resource_id: int):
+    resource = await _get_row(session, typical_process_resources_table, resource_id)
+    if resource is None:
+        raise TreeError(f"Нельзя изменить ресурс типового техпроцесса: id={resource_id} не найдено")
+    operation = await _get_row(session, typical_process_operations_table, resource["tp_operation_id"])
+    await _require_typical_process_mutable(session, operation["typical_process_id"])
+    return resource
+
+
+async def create_typical_process_resource(
+    tp_operation_id: int,
+    *,
+    product_id: int,
+    unit_id: int,
+    quantity_base: Decimal,
+    quantity_coef: Decimal = Decimal("0"),
+    parameter_id: int | None = None,
+) -> dict[str, object]:
+    if quantity_base <= 0:
+        raise TreeError("Базовая норма расхода должна быть положительной")
+    if quantity_coef < 0:
+        raise TreeError("Коэффициент нормы расхода не может быть отрицательным")
+    async with get_session_factory()() as session:
+        operation = await _get_row(session, typical_process_operations_table, tp_operation_id)
+        if operation is None:
+            raise TreeError(f"Операция типового техпроцесса с id={tp_operation_id} не найдена")
+        await _require_typical_process_mutable(session, operation["typical_process_id"])
+        await _require_reference(session, products_table, product_id, "Ресурсное изделие")
+        await _require_reference(session, measurement_units_table, unit_id, "Единица измерения")
+        if parameter_id is not None:
+            await _require_reference(session, parameters_table, parameter_id, "Параметр")
+        result = await session.execute(
+            pg_insert(typical_process_resources_table)
+            .values(
+                tp_operation_id=tp_operation_id, product_id=product_id, unit_id=unit_id,
+                quantity_base=quantity_base, quantity_coef=quantity_coef, parameter_id=parameter_id,
+            )
+            .returning(typical_process_resources_table.c.id)
+        )
+        resource_id = result.scalar_one()
+        row = (await session.execute(
+            _tp_resource_statement().where(typical_process_resources_table.c.id == resource_id)
+        )).mappings().one()
+        await session.commit()
+        return dict(row)
+
+
+async def list_typical_process_resources(tp_operation_id: int) -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        if await _get_row(session, typical_process_operations_table, tp_operation_id) is None:
+            raise TreeError(f"Операция типового техпроцесса с id={tp_operation_id} не найдена")
+        rows = (await session.execute(
+            _tp_resource_statement()
+            .where(typical_process_resources_table.c.tp_operation_id == tp_operation_id)
+            .order_by(typical_process_resources_table.c.id)
+        )).mappings().all()
+        return [dict(row) for row in rows]
+
+
+async def update_typical_process_resource(
+    resource_id: int,
+    *,
+    product_id: int,
+    unit_id: int,
+    quantity_base: Decimal,
+    quantity_coef: Decimal = Decimal("0"),
+    parameter_id: int | None = None,
+) -> dict[str, object]:
+    if quantity_base <= 0:
+        raise TreeError("Базовая норма расхода должна быть положительной")
+    if quantity_coef < 0:
+        raise TreeError("Коэффициент нормы расхода не может быть отрицательным")
+    async with get_session_factory()() as session:
+        await _tp_resource_mutable(session, resource_id)
+        await _require_reference(session, products_table, product_id, "Ресурсное изделие")
+        await _require_reference(session, measurement_units_table, unit_id, "Единица измерения")
+        if parameter_id is not None:
+            await _require_reference(session, parameters_table, parameter_id, "Параметр")
+        await session.execute(
+            update(typical_process_resources_table).where(typical_process_resources_table.c.id == resource_id)
+            .values(product_id=product_id, unit_id=unit_id, quantity_base=quantity_base,
+                    quantity_coef=quantity_coef, parameter_id=parameter_id)
+        )
+        row = (await session.execute(
+            _tp_resource_statement().where(typical_process_resources_table.c.id == resource_id)
+        )).mappings().one()
+        await session.commit()
+        return dict(row)
+
+
+async def delete_typical_process_resource(resource_id: int) -> None:
+    async with get_session_factory()() as session:
+        await _tp_resource_mutable(session, resource_id)
+        await session.execute(delete(typical_process_resources_table).where(
+            typical_process_resources_table.c.id == resource_id
+        ))
+        await session.commit()
+
+
+async def assign_typical_process(product_id: int, typical_process_id: int) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        product = await _get_row(session, products_table, product_id)
+        if product is None:
+            raise TreeError(f"Изделие с id={product_id} не найдено")
+        if await _get_row(session, typical_processes_table, typical_process_id) is None:
+            raise TreeError(f"Типовой техпроцесс с id={typical_process_id} не найден")
+        own_route = await session.scalar(
+            _select(route_operations_table.c.id).where(route_operations_table.c.product_id == product_id)
+        )
+        if own_route is not None:
+            raise TreeError("У изделия уже есть собственный маршрут")
+        formula_parameters = set((await session.execute(
+            _select(typical_process_operations_table.c.piece_time_parameter_id).where(
+                typical_process_operations_table.c.typical_process_id == typical_process_id,
+                typical_process_operations_table.c.piece_time_parameter_id.is_not(None),
+            )
+        )).scalars().all())
+        formula_parameters |= set((await session.execute(
+            _select(typical_process_resources_table.c.parameter_id)
+            .join(typical_process_operations_table, typical_process_operations_table.c.id == typical_process_resources_table.c.tp_operation_id)
+            .where(
+                typical_process_operations_table.c.typical_process_id == typical_process_id,
+                typical_process_resources_table.c.parameter_id.is_not(None),
+            )
+        )).scalars().all())
+        for parameter_id in sorted(formula_parameters):
+            assigned = await session.scalar(
+                _select(category_parameters_table.c.id).where(
+                    category_parameters_table.c.category_id == product["category_id"],
+                    category_parameters_table.c.parameter_id == parameter_id,
+                )
+            )
+            if assigned is None:
+                raise TreeError(
+                    f"Параметр id={parameter_id} формулы типового техпроцесса не назначен категории изделия"
+                )
+        await session.execute(
+            update(products_table).where(products_table.c.id == product_id)
+            .values(typical_process_id=typical_process_id)
+        )
+        await session.commit()
+        return await get_product(product_id)
+
+
+async def remove_typical_process(product_id: int) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        product = await _get_row(session, products_table, product_id)
+        if product is None:
+            raise TreeError(f"Изделие с id={product_id} не найдено")
+        await session.execute(
+            update(products_table).where(products_table.c.id == product_id).values(typical_process_id=None)
+        )
+        await session.commit()
+        return await get_product(product_id)

@@ -82,7 +82,7 @@ def test_integrity_upgrade_and_downgrade_preserve_existing_values(migration_data
     for table in before:
         if table not in {"products", "specifications", "product_specifications"}:
             assert after[table] == before[table], table
-    assert _query(database, "SELECT to_jsonb(p)-'status'-'product_kind' AS row FROM products p ORDER BY (to_jsonb(p)-'status'-'product_kind')::text") == before["products"]
+    assert _query(database, "SELECT to_jsonb(p)-'status'-'product_kind'-'typical_process_id' AS row FROM products p ORDER BY (to_jsonb(p)-'status'-'product_kind'-'typical_process_id')::text") == before["products"]
     assert _query(database, "SELECT status FROM products")[0][0] == "draft"
     command.check(config)
     command.downgrade(config, "0002")

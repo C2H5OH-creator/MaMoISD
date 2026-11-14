@@ -3,7 +3,7 @@ import pytest
 from alembic import command
 from sqlalchemy.exc import DBAPIError
 
-from src.tests.db_support import _query, _snapshot
+from src.tests.db_support import _drop_column, _query, _snapshot
 
 
 @pytest.fixture(autouse=True)
@@ -28,8 +28,9 @@ def test_snapshot_migration_preserves_data_repeat_and_downgrade(migration_databa
     command.upgrade(config,'head')
     after = _snapshot(database)
     for table in before:
-        if table != 'product_versions':
+        if table not in ('product_versions','products'):
             assert after[table] == before[table], table
+    assert _drop_column(after['products'], 'typical_process_id') == _drop_column(before['products'], 'typical_process_id')
     assert _query(database,"SELECT to_jsonb(v)-'source_version_id'-'snapshot' AS row FROM product_versions v ORDER BY (to_jsonb(v)-'source_version_id'-'snapshot')::text") == before['product_versions']
     assert _query(database,"SELECT snapshot->'product'->>'price' FROM product_versions WHERE id=2")[0][0] == '100.00'
     assert _query(database,"SELECT jsonb_array_length(snapshot->'items') FROM product_versions WHERE id=1")[0][0] == 1

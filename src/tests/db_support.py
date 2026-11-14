@@ -1,6 +1,7 @@
 """Доступ к изолированным БД для проверок миграций и ограничений."""
 
 import asyncio
+import json
 
 import asyncpg
 
@@ -32,3 +33,17 @@ def _snapshot(database):
             database, f'SELECT to_jsonb(t) AS row FROM "{row["tablename"]}" t ORDER BY to_jsonb(t)::text'
         ) for row in tables
     }
+
+
+def _drop_column(rows, column):
+    """Строки _snapshot ({'row': jsonb-текст}) без ключа column внутри JSON.
+
+    Позволяет сравнивать снапшоты до/после миграции, добавляющей nullable-столбец.
+    """
+    return [
+        {"row": json.dumps(
+            {key: value for key, value in json.loads(row["row"]).items() if key != column},
+            ensure_ascii=False,
+        )}
+        for row in rows
+    ]

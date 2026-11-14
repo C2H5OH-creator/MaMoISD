@@ -90,6 +90,7 @@ def test_quantity_rules_migration_and_downgrade_safety(migration_database):
     result = _query(database, "SELECT mispris_cfg_item_quantity($1::jsonb,$2::jsonb,$3::jsonb,1,1)",
                     json.dumps(rules), json.dumps(parameters), json.dumps({'size': 'L'}))
     assert result[0][0] == 6
+    head = _query(database, 'SELECT version_num FROM alembic_version')[0][0]
     with pytest.raises(Exception, match='Откат невозможен'):
         command.downgrade(config, '0011')
-    assert _query(database, 'SELECT version_num FROM alembic_version')[0][0] == '0012'
+    assert _query(database, 'SELECT version_num FROM alembic_version')[0][0] == head

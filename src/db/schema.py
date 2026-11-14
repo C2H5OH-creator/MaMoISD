@@ -401,3 +401,77 @@ orders_table = Table(
     CheckConstraint("quantity > 0 AND quantity <> 'NaN'::numeric", name="ck_orders_quantity"),
 )
 Index("ix_orders_product_id_id", orders_table.c.product_id, orders_table.c.id)
+
+# Справочники маршрутной технологии (ревизия 0013).
+departments_table = Table(
+    "departments",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code", String(64), nullable=False),
+    Column("name", String(255), nullable=False),
+    Column("description", String(1000)),
+    CheckConstraint("btrim(code) <> ''", name="ck_departments_code_not_blank"),
+    CheckConstraint("btrim(name) <> ''", name="ck_departments_name_not_blank"),
+)
+Index("uq_departments_code_lower", func.lower(departments_table.c.code), unique=True)
+
+grcs_table = Table(
+    "grcs",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code", String(64), nullable=False),
+    Column("name", String(255), nullable=False),
+    Column("department_id", Integer, ForeignKey(
+        "departments.id", ondelete="RESTRICT", name="fk_grcs_department_id",
+    )),
+    Column("description", String(1000)),
+    CheckConstraint("btrim(code) <> ''", name="ck_grcs_code_not_blank"),
+    CheckConstraint("btrim(name) <> ''", name="ck_grcs_name_not_blank"),
+)
+Index("uq_grcs_code_lower", func.lower(grcs_table.c.code), unique=True)
+
+professions_table = Table(
+    "professions",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code", String(64), nullable=False),
+    Column("name", String(255), nullable=False),
+    Column("description", String(1000)),
+    CheckConstraint("btrim(code) <> ''", name="ck_professions_code_not_blank"),
+    CheckConstraint("btrim(name) <> ''", name="ck_professions_name_not_blank"),
+)
+Index("uq_professions_code_lower", func.lower(professions_table.c.code), unique=True)
+
+profession_rates_table = Table(
+    "profession_rates",
+    metadata,
+    Column(
+        "profession_id",
+        Integer,
+        ForeignKey("professions.id", ondelete="CASCADE", name="fk_profession_rates_profession_id"),
+        primary_key=True,
+    ),
+    Column(
+        "qualification_id",
+        Integer,
+        ForeignKey("enumeration_values.id", ondelete="RESTRICT", name="fk_profession_rates_qualification_id"),
+        primary_key=True,
+    ),
+    Column("hourly_rate", Numeric(12, 2), nullable=False),
+    CheckConstraint("hourly_rate >= 0", name="ck_profession_rates_rate_non_negative"),
+)
+
+operation_classes_table = Table(
+    "operation_classes",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code", String(64), nullable=False),
+    Column("name", String(255), nullable=False),
+    Column("parent_id", Integer, ForeignKey(
+        "operation_classes.id", ondelete="RESTRICT", name="fk_operation_classes_parent_id",
+    )),
+    Column("description", String(1000)),
+    CheckConstraint("btrim(code) <> ''", name="ck_operation_classes_code_not_blank"),
+    CheckConstraint("btrim(name) <> ''", name="ck_operation_classes_name_not_blank"),
+)
+Index("uq_operation_classes_code_lower", func.lower(operation_classes_table.c.code), unique=True)

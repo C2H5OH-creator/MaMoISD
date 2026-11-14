@@ -50,6 +50,13 @@ from src.db.technology import (
     update_typical_process_operation,
     update_typical_process_resource,
 )
+from src.db.technology_calculation import (
+    calculate_cost,
+    find_technology_route,
+    operation_materials,
+    summarize_labor,
+    summarize_materials,
+)
 from src.db.configuration import (create_configuration_template, create_configuration_variant,
     get_configuration_template, get_configuration_variant, list_configuration_templates,
     list_configuration_variants, preview_configuration, view_configuration_variant)
@@ -218,6 +225,11 @@ __all__ = [
     "update_typical_process",
     "update_typical_process_operation",
     "update_typical_process_resource",
+    "calculate_cost",
+    "find_technology_route",
+    "operation_materials",
+    "summarize_labor",
+    "summarize_materials",
     "create_configuration_template",
     "create_configuration_variant",
     "get_configuration_template",

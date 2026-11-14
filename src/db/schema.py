@@ -475,3 +475,120 @@ operation_classes_table = Table(
     CheckConstraint("btrim(name) <> ''", name="ck_operation_classes_name_not_blank"),
 )
 Index("uq_operation_classes_code_lower", func.lower(operation_classes_table.c.code), unique=True)
+
+# Маршрутная технология: маршрут изделия, входные ресурсы, оснастка (ревизия 0014).
+route_operations_table = Table(
+    "route_operations",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("product_id", Integer, ForeignKey(
+        "products.id", ondelete="RESTRICT", name="fk_route_operations_product_id",
+    ), nullable=False),
+    Column("kind", String(20), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("name", String(255)),
+    Column("operation_class_id", Integer, ForeignKey(
+        "operation_classes.id", ondelete="RESTRICT", name="fk_route_operations_operation_class_id",
+    )),
+    Column("grc_id", Integer, ForeignKey(
+        "grcs.id", ondelete="RESTRICT", name="fk_route_operations_grc_id",
+    )),
+    Column("profession_id", Integer, ForeignKey(
+        "professions.id", ondelete="RESTRICT", name="fk_route_operations_profession_id",
+    )),
+    Column("qualification_id", Integer, ForeignKey(
+        "enumeration_values.id", ondelete="RESTRICT", name="fk_route_operations_qualification_id",
+    )),
+    Column("setup_time", Numeric(18, 6)),
+    Column("piece_time", Numeric(18, 6)),
+    Column("lead_time", Numeric(18, 6)),
+    Column("resource_product_id", Integer, ForeignKey(
+        "products.id", ondelete="RESTRICT", name="fk_route_operations_resource_product_id",
+    )),
+    Column("service_product_id", Integer, ForeignKey(
+        "products.id", ondelete="RESTRICT", name="fk_route_operations_service_product_id",
+    )),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    UniqueConstraint("product_id", "position", name="uq_route_operations_product_position"),
+    CheckConstraint("kind IN ('production','purchase')", name="ck_route_operations_kind"),
+    CheckConstraint("position >= 0", name="ck_route_operations_position_non_negative"),
+    CheckConstraint(
+        "setup_time IS NULL OR (setup_time >= 0 AND setup_time <> 'NaN'::numeric)",
+        name="ck_route_operations_setup_time_valid",
+    ),
+    CheckConstraint(
+        "piece_time IS NULL OR (piece_time >= 0 AND piece_time <> 'NaN'::numeric)",
+        name="ck_route_operations_piece_time_valid",
+    ),
+    CheckConstraint(
+        "lead_time IS NULL OR (lead_time >= 0 AND lead_time <> 'NaN'::numeric)",
+        name="ck_route_operations_lead_time_valid",
+    ),
+    CheckConstraint(
+        "resource_product_id IS NULL OR resource_product_id <> product_id",
+        name="ck_route_operations_not_self_resource",
+    ),
+    CheckConstraint(
+        "kind <> 'production' OR ("
+        "operation_class_id IS NOT NULL AND grc_id IS NOT NULL AND "
+        "profession_id IS NOT NULL AND qualification_id IS NOT NULL AND "
+        "setup_time IS NOT NULL AND piece_time IS NOT NULL AND "
+        "lead_time IS NULL AND resource_product_id IS NULL"
+        ")",
+        name="ck_route_operations_production_fields",
+    ),
+    CheckConstraint(
+        "kind <> 'purchase' OR ("
+        "resource_product_id IS NOT NULL AND operation_class_id IS NULL AND "
+        "grc_id IS NULL AND profession_id IS NULL AND qualification_id IS NULL AND "
+        "setup_time IS NULL AND piece_time IS NULL"
+        ")",
+        name="ck_route_operations_purchase_fields",
+    ),
+)
+
+operation_inputs_table = Table(
+    "operation_inputs",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("out_operation_id", Integer, ForeignKey(
+        "route_operations.id", ondelete="CASCADE", name="fk_operation_inputs_out_id",
+    ), nullable=False),
+    Column("in_operation_id", Integer, ForeignKey(
+        "route_operations.id", ondelete="RESTRICT", name="fk_operation_inputs_in_id",
+    ), nullable=False),
+    Column("quantity", Numeric(18, 6), nullable=False),
+    Column("for_quantity", Numeric(18, 6), nullable=False, server_default="1"),
+    Column("unit_id", Integer, ForeignKey(
+        "measurement_units.id", ondelete="RESTRICT", name="fk_operation_inputs_unit_id",
+    ), nullable=False),
+    UniqueConstraint("out_operation_id", "in_operation_id", name="uq_operation_inputs_pair"),
+    CheckConstraint("out_operation_id <> in_operation_id", name="ck_operation_inputs_not_self"),
+    CheckConstraint(
+        "quantity > 0 AND quantity <> 'NaN'::numeric",
+        name="ck_operation_inputs_quantity_valid",
+    ),
+    CheckConstraint(
+        "for_quantity > 0 AND for_quantity <> 'NaN'::numeric",
+        name="ck_operation_inputs_for_quantity_valid",
+    ),
+)
+Index("ix_operation_inputs_in_operation_id", operation_inputs_table.c.in_operation_id)
+
+operation_resources_table = Table(
+    "operation_resources",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("route_operation_id", Integer, ForeignKey(
+        "route_operations.id", ondelete="CASCADE", name="fk_operation_resources_route_operation_id",
+    ), nullable=False),
+    Column("product_id", Integer, ForeignKey(
+        "products.id", ondelete="RESTRICT", name="fk_operation_resources_product_id",
+    ), nullable=False),
+    Column("quantity", Numeric(18, 6), nullable=False, server_default="1"),
+    Column("note", String(1000)),
+    CheckConstraint(
+        "quantity > 0 AND quantity <> 'NaN'::numeric",
+        name="ck_operation_resources_quantity_valid",
+    ),
+)

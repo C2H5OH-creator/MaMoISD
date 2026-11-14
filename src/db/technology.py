@@ -317,3 +317,461 @@ async def delete_operation_class(operation_class_id: int) -> None:
             raise TreeError("Нельзя удалить класс операции: у него есть подклассы")
         await session.execute(delete(operation_classes_table).where(operation_classes_table.c.id == operation_class_id))
         await session.commit()
+
+
+# --- Маршрут изделия: операции, входные ресурсы, оснастка (0014) ---
+
+from sqlalchemy import select as _select  # noqa: E402  (импорт выше используется справочниками)
+
+from src.db.schema import (  # noqa: E402
+    measurement_units_table,
+    operation_inputs_table,
+    operation_resources_table,
+    products_table,
+    route_operations_table,
+)
+
+_RESOURCE_PRODUCTS = products_table.alias("resource_products")
+_SERVICE_PRODUCTS = products_table.alias("service_products")
+_IN_OPERATIONS = route_operations_table.alias("in_operations")
+
+
+def _route_operation_columns():
+    return [
+        route_operations_table.c.id,
+        route_operations_table.c.product_id,
+        route_operations_table.c.kind,
+        route_operations_table.c.position,
+        route_operations_table.c.name,
+        route_operations_table.c.operation_class_id,
+        operation_classes_table.c.name.label("operation_class_name"),
+        route_operations_table.c.grc_id,
+        grcs_table.c.name.label("grc_name"),
+        route_operations_table.c.profession_id,
+        professions_table.c.name.label("profession_name"),
+        route_operations_table.c.qualification_id,
+        enumeration_values_table.c.value.label("qualification"),
+        route_operations_table.c.setup_time,
+        route_operations_table.c.piece_time,
+        route_operations_table.c.lead_time,
+        route_operations_table.c.resource_product_id,
+        _RESOURCE_PRODUCTS.c.name.label("resource_product_name"),
+        route_operations_table.c.service_product_id,
+        _SERVICE_PRODUCTS.c.name.label("service_product_name"),
+    ]
+
+
+def _route_operation_statement():
+    return (
+        _select(*_route_operation_columns())
+        .select_from(route_operations_table)
+        .outerjoin(operation_classes_table, operation_classes_table.c.id == route_operations_table.c.operation_class_id)
+        .outerjoin(grcs_table, grcs_table.c.id == route_operations_table.c.grc_id)
+        .outerjoin(professions_table, professions_table.c.id == route_operations_table.c.profession_id)
+        .outerjoin(enumeration_values_table, enumeration_values_table.c.id == route_operations_table.c.qualification_id)
+        .outerjoin(_RESOURCE_PRODUCTS, _RESOURCE_PRODUCTS.c.id == route_operations_table.c.resource_product_id)
+        .outerjoin(_SERVICE_PRODUCTS, _SERVICE_PRODUCTS.c.id == route_operations_table.c.service_product_id)
+    )
+
+
+def _route_operation_dict(row) -> dict[str, object]:
+    return dict(row)
+
+
+async def _require_reference(session: AsyncSession, table, ref_id: int, entity_name: str) -> None:
+    if await _get_row(session, table, ref_id) is None:
+        raise TreeError(f"{entity_name} с id={ref_id} не найден")
+
+
+async def _validate_route_operation_payload(
+    session: AsyncSession,
+    *,
+    kind: str,
+    position: int,
+    operation_class_id: int | None,
+    grc_id: int | None,
+    profession_id: int | None,
+    qualification_id: int | None,
+    setup_time: Decimal | None,
+    piece_time: Decimal | None,
+    lead_time: Decimal | None,
+    resource_product_id: int | None,
+    service_product_id: int | None,
+) -> None:
+    if kind not in ("production", "purchase"):
+        raise TreeError("Тип операции должен быть 'production' или 'purchase'")
+    if position < 0:
+        raise TreeError("Номер позиции не может быть отрицательным")
+    for label, value in (("Тпз", setup_time), ("Тшт", piece_time), ("Топер", lead_time)):
+        if value is not None and value < 0:
+            raise TreeError(f"{label} не может быть отрицательным")
+    if kind == "production":
+        missing = []
+        if operation_class_id is None:
+            missing.append("класс операции")
+        if grc_id is None:
+            missing.append("ГРЦ")
+        if profession_id is None:
+            missing.append("профессия")
+        if qualification_id is None:
+            missing.append("квалификация")
+        if setup_time is None:
+            missing.append("Тпз")
+        if piece_time is None:
+            missing.append("Тшт")
+        if missing:
+            raise TreeError("Для производственной операции обязательны: " + ", ".join(missing))
+        if resource_product_id is not None:
+            raise TreeError("Производственная операция не может ссылаться на закупное изделие")
+        if lead_time is not None:
+            raise TreeError("Топер задаётся только для закупной позиции")
+    else:
+        if resource_product_id is None:
+            raise TreeError("Для закупной позиции обязательно ресурсное изделие")
+        forbidden = []
+        if operation_class_id is not None:
+            forbidden.append("класс операции")
+        if grc_id is not None:
+            forbidden.append("ГРЦ")
+        if profession_id is not None:
+            forbidden.append("профессия")
+        if qualification_id is not None:
+            forbidden.append("квалификация")
+        if setup_time is not None:
+            forbidden.append("Тпз")
+        if piece_time is not None:
+            forbidden.append("Тшт")
+        if forbidden:
+            raise TreeError("Закупная позиция не может иметь: " + ", ".join(forbidden))
+    if operation_class_id is not None:
+        await _require_reference(session, operation_classes_table, operation_class_id, "Класс операции")
+    if grc_id is not None:
+        await _require_reference(session, grcs_table, grc_id, "ГРЦ")
+    if profession_id is not None:
+        await _require_reference(session, professions_table, profession_id, "Профессия")
+    if qualification_id is not None:
+        qualification = await _get_row(session, enumeration_values_table, qualification_id)
+        if qualification is None:
+            raise TreeError(f"Значение квалификации с id={qualification_id} не найдено")
+        if qualification["item_type"] != "value":
+            raise TreeError("Квалификация должна быть конечным значением перечисления")
+    if resource_product_id is not None:
+        await _require_reference(session, products_table, resource_product_id, "Ресурсное изделие")
+    if service_product_id is not None:
+        await _require_reference(session, products_table, service_product_id, "Услуга")
+
+
+async def _position_taken(session: AsyncSession, product_id: int, position: int, exclude_id: int | None = None) -> bool:
+    stmt = _select(route_operations_table.c.id).where(
+        route_operations_table.c.product_id == product_id,
+        route_operations_table.c.position == position,
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(route_operations_table.c.id != exclude_id)
+    return await session.scalar(stmt) is not None
+
+
+async def create_route_operation(
+    product_id: int,
+    *,
+    kind: str,
+    position: int,
+    name: str | None = None,
+    operation_class_id: int | None = None,
+    grc_id: int | None = None,
+    profession_id: int | None = None,
+    qualification_id: int | None = None,
+    setup_time: Decimal | None = None,
+    piece_time: Decimal | None = None,
+    lead_time: Decimal | None = None,
+    resource_product_id: int | None = None,
+    service_product_id: int | None = None,
+) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        if await _get_row(session, products_table, product_id) is None:
+            raise TreeError(f"Изделие с id={product_id} не найдено")
+        await _validate_route_operation_payload(
+            session, kind=kind, position=position, operation_class_id=operation_class_id,
+            grc_id=grc_id, profession_id=profession_id, qualification_id=qualification_id,
+            setup_time=setup_time, piece_time=piece_time, lead_time=lead_time,
+            resource_product_id=resource_product_id, service_product_id=service_product_id,
+        )
+        if resource_product_id is not None and resource_product_id == product_id:
+            raise TreeError("Закупная позиция не может ссылаться на изделие своего же маршрута")
+        if await _position_taken(session, product_id, position):
+            raise TreeError(f"Позиция {position} в маршруте изделия уже занята")
+        result = await session.execute(
+            pg_insert(route_operations_table)
+            .values(
+                product_id=product_id, kind=kind, position=position,
+                name=name.strip() if name else None,
+                operation_class_id=operation_class_id, grc_id=grc_id,
+                profession_id=profession_id, qualification_id=qualification_id,
+                setup_time=setup_time, piece_time=piece_time, lead_time=lead_time,
+                resource_product_id=resource_product_id, service_product_id=service_product_id,
+            )
+            .returning(route_operations_table.c.id)
+        )
+        operation_id = result.scalar_one()
+        row = (await session.execute(
+            _route_operation_statement().where(route_operations_table.c.id == operation_id)
+        )).mappings().one()
+        await session.commit()
+        return _route_operation_dict(row)
+
+
+async def list_route_operations(product_id: int) -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        rows = (await session.execute(
+            _route_operation_statement()
+            .where(route_operations_table.c.product_id == product_id)
+            .order_by(route_operations_table.c.position, route_operations_table.c.id)
+        )).mappings().all()
+        return [_route_operation_dict(row) for row in rows]
+
+
+async def get_route_operation(operation_id: int) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        row = (await session.execute(
+            _route_operation_statement().where(route_operations_table.c.id == operation_id)
+        )).mappings().first()
+        if row is None:
+            raise TreeError(f"Операция маршрута с id={operation_id} не найдена")
+        return _route_operation_dict(row)
+
+
+async def update_route_operation(
+    operation_id: int,
+    *,
+    kind: str,
+    position: int,
+    name: str | None = None,
+    operation_class_id: int | None = None,
+    grc_id: int | None = None,
+    profession_id: int | None = None,
+    qualification_id: int | None = None,
+    setup_time: Decimal | None = None,
+    piece_time: Decimal | None = None,
+    lead_time: Decimal | None = None,
+    resource_product_id: int | None = None,
+    service_product_id: int | None = None,
+) -> dict[str, object]:
+    async with get_session_factory()() as session:
+        current = await _get_row(session, route_operations_table, operation_id)
+        if current is None:
+            raise TreeError(f"Нельзя изменить операцию маршрута: id={operation_id} не найдено")
+        await _validate_route_operation_payload(
+            session, kind=kind, position=position, operation_class_id=operation_class_id,
+            grc_id=grc_id, profession_id=profession_id, qualification_id=qualification_id,
+            setup_time=setup_time, piece_time=piece_time, lead_time=lead_time,
+            resource_product_id=resource_product_id, service_product_id=service_product_id,
+        )
+        if resource_product_id is not None and resource_product_id == current["product_id"]:
+            raise TreeError("Закупная позиция не может ссылаться на изделие своего же маршрута")
+        if await _position_taken(session, current["product_id"], position, exclude_id=operation_id):
+            raise TreeError(f"Позиция {position} в маршруте изделия уже занята")
+        await session.execute(
+            update(route_operations_table).where(route_operations_table.c.id == operation_id).values(
+                kind=kind, position=position, name=name.strip() if name else None,
+                operation_class_id=operation_class_id, grc_id=grc_id,
+                profession_id=profession_id, qualification_id=qualification_id,
+                setup_time=setup_time, piece_time=piece_time, lead_time=lead_time,
+                resource_product_id=resource_product_id, service_product_id=service_product_id,
+            )
+        )
+        row = (await session.execute(
+            _route_operation_statement().where(route_operations_table.c.id == operation_id)
+        )).mappings().one()
+        await session.commit()
+        return _route_operation_dict(row)
+
+
+async def delete_route_operation(operation_id: int) -> None:
+    async with get_session_factory()() as session:
+        if await _get_row(session, route_operations_table, operation_id) is None:
+            raise TreeError(f"Нельзя удалить операцию маршрута: id={operation_id} не найдено")
+        referenced = await session.scalar(
+            _select(operation_inputs_table.c.id).where(
+                operation_inputs_table.c.in_operation_id == operation_id
+            )
+        )
+        if referenced is not None:
+            raise TreeError("Нельзя удалить операцию: на неё ссылается входной ресурс другой операции")
+        await session.execute(delete(route_operations_table).where(route_operations_table.c.id == operation_id))
+        await session.commit()
+
+
+async def _input_creates_cycle(session: AsyncSession, out_operation_id: int, in_operation_id: int) -> bool:
+    frontier = {in_operation_id}
+    visited = {in_operation_id}
+    while frontier:
+        rows = (await session.execute(
+            _select(operation_inputs_table.c.in_operation_id).where(
+                operation_inputs_table.c.out_operation_id.in_(frontier)
+            )
+        )).scalars().all()
+        nxt = {row for row in rows if row not in visited}
+        if out_operation_id in nxt:
+            return True
+        visited |= nxt
+        frontier = nxt
+    return False
+
+
+async def create_operation_input(
+    out_operation_id: int,
+    in_operation_id: int,
+    *,
+    quantity: Decimal,
+    for_quantity: Decimal = Decimal("1"),
+    unit_id: int,
+) -> dict[str, object]:
+    if quantity <= 0:
+        raise TreeError("Норма расхода входного ресурса должна быть положительной")
+    if for_quantity <= 0:
+        raise TreeError("«Для количества» должно быть положительным")
+    async with get_session_factory()() as session:
+        out_operation = await _get_row(session, route_operations_table, out_operation_id)
+        if out_operation is None:
+            raise TreeError(f"Операция маршрута с id={out_operation_id} не найдена")
+        in_operation = await _get_row(session, route_operations_table, in_operation_id)
+        if in_operation is None:
+            raise TreeError(f"Операция маршрута с id={in_operation_id} не найдена")
+        if out_operation_id == in_operation_id:
+            raise TreeError("Операция не может быть входным ресурсом самой себя")
+        if out_operation["product_id"] != in_operation["product_id"]:
+            raise TreeError("Входной ресурс должен принадлежать маршруту того же изделия")
+        if out_operation["kind"] != "production":
+            raise TreeError("Потребляющая операция должна быть производственной")
+        await _require_reference(session, measurement_units_table, unit_id, "Единица измерения")
+        duplicate = await session.scalar(
+            _select(operation_inputs_table.c.id).where(
+                operation_inputs_table.c.out_operation_id == out_operation_id,
+                operation_inputs_table.c.in_operation_id == in_operation_id,
+            )
+        )
+        if duplicate is not None:
+            raise TreeError("Такой входной ресурс уже задан для операции")
+        if await _input_creates_cycle(session, out_operation_id, in_operation_id):
+            raise TreeError("Входной ресурс создаёт цикл в маршруте")
+        result = await session.execute(
+            pg_insert(operation_inputs_table)
+            .values(out_operation_id=out_operation_id, in_operation_id=in_operation_id,
+                    quantity=quantity, for_quantity=for_quantity, unit_id=unit_id)
+            .returning(operation_inputs_table.c.id)
+        )
+        input_id = result.scalar_one()
+        row = (await session.execute(
+            _operation_input_statement().where(operation_inputs_table.c.id == input_id)
+        )).mappings().one()
+        await session.commit()
+        return dict(row)
+
+
+def _operation_input_statement():
+    return (
+        _select(
+            operation_inputs_table.c.id,
+            operation_inputs_table.c.out_operation_id,
+            operation_inputs_table.c.in_operation_id,
+            _IN_OPERATIONS.c.kind.label("in_kind"),
+            _IN_OPERATIONS.c.position.label("in_position"),
+            _IN_OPERATIONS.c.name.label("in_name"),
+            _IN_OPERATIONS.c.resource_product_id.label("in_resource_product_id"),
+            _RESOURCE_PRODUCTS.c.name.label("in_resource_product_name"),
+            operation_inputs_table.c.quantity,
+            operation_inputs_table.c.for_quantity,
+            operation_inputs_table.c.unit_id,
+            measurement_units_table.c.short_name.label("unit_short_name"),
+        )
+        .select_from(operation_inputs_table)
+        .join(_IN_OPERATIONS, _IN_OPERATIONS.c.id == operation_inputs_table.c.in_operation_id)
+        .outerjoin(_RESOURCE_PRODUCTS, _RESOURCE_PRODUCTS.c.id == _IN_OPERATIONS.c.resource_product_id)
+        .join(measurement_units_table, measurement_units_table.c.id == operation_inputs_table.c.unit_id)
+    )
+
+
+async def list_operation_inputs(out_operation_id: int) -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        if await _get_row(session, route_operations_table, out_operation_id) is None:
+            raise TreeError(f"Операция маршрута с id={out_operation_id} не найдена")
+        rows = (await session.execute(
+            _operation_input_statement()
+            .where(operation_inputs_table.c.out_operation_id == out_operation_id)
+            .order_by(_IN_OPERATIONS.c.position, operation_inputs_table.c.id)
+        )).mappings().all()
+        return [dict(row) for row in rows]
+
+
+async def delete_operation_input(input_id: int) -> None:
+    async with get_session_factory()() as session:
+        result = await session.execute(
+            delete(operation_inputs_table).where(operation_inputs_table.c.id == input_id)
+        )
+        await session.commit()
+        if result.rowcount == 0:
+            raise TreeError(f"Входной ресурс с id={input_id} не найден")
+
+
+async def create_operation_resource(
+    route_operation_id: int,
+    *,
+    product_id: int,
+    quantity: Decimal = Decimal("1"),
+    note: str | None = None,
+) -> dict[str, object]:
+    if quantity <= 0:
+        raise TreeError("Количество инструмента должно быть положительным")
+    async with get_session_factory()() as session:
+        if await _get_row(session, route_operations_table, route_operation_id) is None:
+            raise TreeError(f"Операция маршрута с id={route_operation_id} не найдена")
+        await _require_reference(session, products_table, product_id, "Изделие")
+        result = await session.execute(
+            pg_insert(operation_resources_table)
+            .values(route_operation_id=route_operation_id, product_id=product_id,
+                    quantity=quantity, note=note.strip() if note else None)
+            .returning(operation_resources_table.c.id)
+        )
+        resource_id = result.scalar_one()
+        row = (await session.execute(_operation_resource_statement().where(
+            operation_resources_table.c.id == resource_id
+        ))).mappings().one()
+        await session.commit()
+        return dict(row)
+
+
+def _operation_resource_statement():
+    return (
+        _select(
+            operation_resources_table.c.id,
+            operation_resources_table.c.route_operation_id,
+            operation_resources_table.c.product_id,
+            products_table.c.name.label("product_name"),
+            operation_resources_table.c.quantity,
+            operation_resources_table.c.note,
+        )
+        .select_from(operation_resources_table)
+        .join(products_table, products_table.c.id == operation_resources_table.c.product_id)
+    )
+
+
+async def list_operation_resources(route_operation_id: int) -> list[dict[str, object]]:
+    async with get_session_factory()() as session:
+        if await _get_row(session, route_operations_table, route_operation_id) is None:
+            raise TreeError(f"Операция маршрута с id={route_operation_id} не найдена")
+        rows = (await session.execute(
+            _operation_resource_statement()
+            .where(operation_resources_table.c.route_operation_id == route_operation_id)
+            .order_by(operation_resources_table.c.id)
+        )).mappings().all()
+        return [dict(row) for row in rows]
+
+
+async def delete_operation_resource(resource_id: int) -> None:
+    async with get_session_factory()() as session:
+        result = await session.execute(
+            delete(operation_resources_table).where(operation_resources_table.c.id == resource_id)
+        )
+        await session.commit()
+        if result.rowcount == 0:
+            raise TreeError(f"Ресурс операции с id={resource_id} не найден")

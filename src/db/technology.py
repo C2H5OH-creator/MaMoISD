@@ -202,7 +202,8 @@ async def set_profession_rate(profession_id: int, qualification_id: int, hourly_
     if hourly_rate < 0:
         raise TreeError("Ставка не может быть отрицательной")
     async with get_session_factory()() as session:
-        if await _get_row(session, professions_table, profession_id) is None:
+        profession = await _get_row(session, professions_table, profession_id)
+        if profession is None:
             raise TreeError(f"Профессия с id={profession_id} не найдена")
         qualification = await _get_row(session, enumeration_values_table, qualification_id)
         if qualification is None:
@@ -216,10 +217,16 @@ async def set_profession_rate(profession_id: int, qualification_id: int, hourly_
                 index_elements=["profession_id", "qualification_id"],
                 set_={"hourly_rate": hourly_rate},
             )
-            .returning(profession_rates_table)
+            .returning(profession_rates_table.c.hourly_rate)
         )
         await session.commit()
-        return dict(result.mappings().one())
+        return {
+            "profession_id": profession_id,
+            "profession_name": profession["name"],
+            "qualification_id": qualification_id,
+            "qualification": qualification["value"],
+            "hourly_rate": result.scalar_one(),
+        }
 
 
 async def list_profession_rates(profession_id: int | None = None) -> list[dict[str, object]]:

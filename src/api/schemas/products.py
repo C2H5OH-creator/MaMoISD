@@ -23,6 +23,7 @@ class ProductResponse(BaseModel):
     status: Literal["draft", "active"]
     quantity: int
     description: str | None
+    typical_process_id: int | None = None
     parameter_values: list[ProductParameterValueResponse] = Field(default_factory=list)
 
 

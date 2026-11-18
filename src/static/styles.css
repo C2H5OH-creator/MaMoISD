@@ -1036,3 +1036,14 @@ textarea:focus {
 
 .orders-list { display: grid; gap: 12px; }
 #orderDetails, #orderCreateHint { overflow-wrap: anywhere; }
+
+/* Маршрутная технология */
+.bom-dialog fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.tech-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; background: #e8f0fe; color: #1a4fa0; }
+.tech-badge.is-purchase { background: #fff1e0; color: #9a5b00; }
+.tech-node { margin-bottom: 22px; }
+.tech-node-head { margin: 0 0 8px; }
+.tech-node-missing { color: var(--accent); }
+.bom-dialog tr.is-selected td { background: #eef5ff; }
+.compact-list .compact-row { grid-template-columns: 1fr auto; align-items: center; }
+.admin-form h4 { margin: 0; }

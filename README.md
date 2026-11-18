@@ -4,7 +4,7 @@ REST API для классификатора комплектующих ПК и 
 
 История подготовки: [рефакторинг перед лабораторной №5](docs/refactoring/developer-handoff.md).
 
-Лабораторная №5 реализована; [итоговая приёмка](docs/2%20part/docs/lab5/stage10-check.md). Исторические материалы подготовки: [результаты проверок](docs/refactoring/readiness.md), [границы и проект следующего расширения BOM](docs/2%20part/docs/lab5/lab5-foundation.md).
+Лабораторная №5 реализована; [итоговая приёмка](docs/2%20part/docs/lab5/stage10-check.md). Лабораторная №6 (маршрутная технология) реализована; [итоговая приёмка](docs/2%20part/lab6/lab6-requirements.md). Исторические материалы подготовки: [результаты проверок](docs/refactoring/readiness.md), [границы и проект следующего расширения BOM](docs/2%20part/docs/lab5/lab5-foundation.md).
 
 ## Что реализовано
 
@@ -340,9 +340,59 @@ POST `/database/product-versions/{base_version_id}/modifications` (admin):
 не доказана — рекурсивные CTE работают в учебных объёмах данных.
 [Итоговая проверка этапа 10](docs/2%20part/docs/lab5/stage10-check.md).
 
+## Лабораторная №6: маршрутная технология
+
+Маршрутная технология изготовления изделий — надстройка над справочником изделий
+и материальной спецификацией лабораторной №5. Ревизии `0013`–`0015`;
+[итоговая приёмка и связь требований с проверками](docs/2%20part/lab6/lab6-requirements.md),
+план и принятые решения — [docs/2 part/lab6/lab6-plan.md](docs/2%20part/lab6/lab6-plan.md).
+
+- `0013` — справочники: подразделения (`departments`), ГРЦ (`grcs`),
+  профессии (`professions`), ставки труда (`profession_rates` на пару
+  профессия × квалификация-значение перечисления), иерархические классы
+  операций (`operation_classes`).
+- `0014` — маршрут изделия: `route_operations` («Изделие-Операция»,
+  производственные позиции с Тпз/Тшт и закупные позиции со ссылкой
+  на изделие-ресурс), `operation_inputs` (нормы расхода Q/FOR_Q между
+  операциями), `operation_resources` (инструмент и оснастка — изделия
+  категории TOOLS). Граф входных ресурсов защищён от циклов отложенным
+  триггером PostgreSQL.
+- `0015` — типовые техпроцессы (паттерн «Приспособленец»): `typical_processes`,
+  `typical_process_operations` и `typical_process_resources` с линейными
+  формулами «база + коэффициент × параметр»; у изделия — ссылка
+  `products.typical_process_id`. Свой маршрут и ТПП взаимоисключаются.
+
+Процедуры задания реализованы функциями слоя БД поверх SQL CTE (по образцу
+FIND_BOM/CALC_BOM): FIND_TM — маршрут на всю глубину вложенности по дереву BOM
+(`GET /products/{id}/technology/route`), MR_Q — нормы операции
+(`GET /route-operations/{id}/materials`), SUM_MR — сводные нормы материалов,
+TR_TO — трудовые ресурсы и калькуляция себестоимости
+(`POST /products/{id}/technology/materials|labor|costing`). Тпз считается
+раз на запуск партии узла, Тшт — на единицу; труд стоится по ставкам
+(профессия, квалификация), Decimal, минуты ÷ 60. Узел дерева без маршрута
+пропускается с пометкой; у изделия без ставки для пары (профессия, квалификация)
+расчёт останавливается с русской диагностикой. Расчёты и чтение маршрутов
+публичны; запись — только admin.
+
+В UI диалог «Маршрут и нормы» доступен из карточки изделия: таблица операций,
+входные ресурсы и оснастка, расчёты FIND_TM/SUM_MR/TR_TO/калькуляция
+с параметром «выпуск», админ-формы справочников и типовых техпроцессов.
+Витрина скрывает служебную категорию «Инструменты и оснастка» (код `TOOLS`)
+на уровне представления.
+
+Сид (`python test.py`) дополняет наполнение лабораторной №5: справочники,
+6 классов операций, категория TOOLS с 4 изделиями, маршруты 9 изделий
+(ПК, типовой ПК, сервер и 6 узлов), типовой техпроцесс «Типовое тестирование
+сборки» с демонстрационным изделием. Контрольные суммы: калькуляция ПК
+149 610 ₽ при выпуске 1 (материалы 145 610, труд 4 000, трудоёмкость
+614 мин) и 446 750 ₽ при выпуске 3 (Тпз раз на запуск, поэтому меньше
+пропорциональных 448 830 у CALC_BOM); ТПП-изделие — 6 015 ₽.
+Повторный запуск идемпотентен: существующие операции, нормы, оснастка,
+ставки и ТПП пропускаются без перезаписи.
+
 ## Структура БД
 
-Сервис использует четырнадцать прикладных таблиц:
+Сервис использует двадцать пять прикладных таблиц:
 
 - `orders` — неизменяемые производственные заказы с изделием, вариантом и количеством;
 
@@ -368,6 +418,23 @@ POST `/database/product-versions/{base_version_id}/modifications` (admin):
   хранит сами классификаторы;
 - `enumeration_values`
   хранит конечные значения классификаторов и ссылки на вложенные перечисления.
+
+Маршрутная технология лабораторной №6 (ревизии `0013`–`0015`) добавляет:
+
+- `departments` — подразделения предприятия;
+- `grcs` — групповые рабочие центры (ГРЦ) с привязкой к подразделению;
+- `professions` и `profession_rates` — профессии и ставки труда на пару
+  (профессия, квалификация-значение перечисления);
+- `operation_classes` — иерархический классификатор технологических операций;
+- `route_operations` — «Изделие-Операция»: производственные позиции маршрута
+  (класс, ГРЦ, профессия, квалификация, Тпз, Тшт) и закупные позиции
+  (ссылка на изделие-ресурс, Топер);
+- `operation_inputs` — позиции входных ресурсов: нормы расхода Q/FOR_Q
+  с единицей между операциями одного изделия;
+- `operation_resources` — инструмент и оснастка операции (изделия каталога);
+- `typical_processes`, `typical_process_operations`, `typical_process_resources`
+  — типовые техпроцессы с операциями и ресурсами по формуле
+  «база + коэффициент × параметр»; у изделия — `products.typical_process_id`.
 
 Служебные таблицы: `alembic_version` хранит ревизию схемы, `catalog_write_guard` сериализует записи каталога. Ревизия `0005` переносит старые характеристики в типизированные параметры и удаляет `specifications` и `product_specifications`.
 
@@ -826,6 +893,57 @@ docker compose -f docker-compose.test.yml down
 - все товары в соответствующих категориях;
 - список типизированных `parameter_values` у каждого товара.
 
+### Маршрутная технология (лабораторная №6)
+
+Префикс — `/database`. Расчёты и чтение маршрутов публичны; POST/PATCH/PUT/DELETE —
+только admin. Полный контракт: [docs/2 part/lab6/lab6-requirements.md](docs/2%20part/lab6/lab6-requirements.md).
+
+- `GET/POST /database/departments`, `GET/PATCH/DELETE /database/departments/{id}` — подразделения;
+- `GET/POST /database/grcs`, `GET/PATCH/DELETE /database/grcs/{id}` — ГРЦ;
+- `GET/POST /database/professions`, `GET/PATCH/DELETE /database/professions/{id}` — профессии;
+- `GET /database/profession-rates` — ставки труда;
+  `PUT/DELETE /database/professions/{profession_id}/rates/{qualification_id}` — ставка пары;
+- `GET/POST /database/operation-classes`, `GET/PATCH/DELETE /database/operation-classes/{id}` — классы операций;
+- `GET/POST /database/products/{product_id}/operations`,
+  `GET/PATCH/DELETE /database/route-operations/{id}` — маршрут изделия;
+- `GET/POST /database/route-operations/{id}/inputs`,
+  `DELETE /database/operation-inputs/{id}` — входные ресурсы операции (нормы расхода);
+- `GET/POST /database/route-operations/{id}/resources`,
+  `DELETE /database/operation-resources/{id}` — инструмент и оснастка операции;
+- `GET /database/products/{product_id}/technology/route?version_id=&production_quantity=` — FIND_TM;
+- `GET /database/route-operations/{operation_id}/materials?production_quantity=` — MR_Q;
+- `POST /database/products/{product_id}/technology/materials` — SUM_MR (сводные нормы материалов);
+- `POST /database/products/{product_id}/technology/labor` — TR_TO (трудовые ресурсы, минуты и стоимость);
+- `POST /database/products/{product_id}/technology/costing` — калькуляция себестоимости;
+- `GET/POST /database/typical-processes`, `GET/PATCH/DELETE /database/typical-processes/{id}` — типовые техпроцессы;
+- `GET/POST /database/typical-processes/{id}/operations`,
+  `PATCH/DELETE /database/typical-process-operations/{id}` — операции ТПП (формулы Тшт);
+- `GET/POST /database/typical-process-operations/{id}/resources`,
+  `PATCH/DELETE /database/typical-process-resources/{id}` — ресурсы ТПП (формулы норм);
+- `POST/DELETE /database/products/{product_id}/typical-process` — назначить/снять ТПП изделия.
+
+Пример операции маршрута:
+
+```json
+{
+  "kind": "production",
+  "position": 20,
+  "name": "Сборка системного блока",
+  "operation_class_id": 2,
+  "grc_id": 2,
+  "profession_id": 2,
+  "qualification_id": 7,
+  "setup_time": "15",
+  "piece_time": "45",
+  "service_product_id": 129
+}
+```
+
+`kind: "production"` требует класс, ГРЦ, профессию, квалификацию и времена; `kind: "purchase"`
+требует `resource_product_id` (изделие-ресурс каталога) и запрещает производственные поля.
+Нормы расхода закупной позиции задаются строками входных ресурсов (`operation_inputs`):
+у самой закупной строки количества и единицы нет.
+
 ## Бизнес-ограничения
 
 Сервис возвращает ошибку, если:
@@ -865,6 +983,13 @@ RAID/HBA, backplane, rack-принадлежности, упаковку, раб
 129 изделий активируются, два остаются черновиками. Для изделий набора скрипт
 создаёт утверждённые версии и составы (этап 10), модификацию, шаблон конфигурации,
 два варианта и два заказа; контрольные суммы расчёта проверяются автоматически.
+
+Тем же запуском наполняется маршрутная технология лабораторной №6: справочники
+(подразделение, 4 ГРЦ, 4 профессии, перечисление «Квалификации», 12 ставок,
+6 классов операций), категория «Инструменты и оснастка» с 4 изделиями,
+маршруты 9 изделий (ПК, типовой ПК, сервер и 6 узлов) и типовой техпроцесс
+«Типовое тестирование сборки» с демонстрационным изделием. Контрольные суммы
+калькуляции и трудоёмкости сверяются сидом; существующие записи пропускаются.
 
 По умолчанию используется `http://127.0.0.1:8000` и учётные данные из `ADMIN_USERNAME`/`ADMIN_PASSWORD` (либо учебные `admin/admin`). Другой адрес и пользователя можно передать явно:
 

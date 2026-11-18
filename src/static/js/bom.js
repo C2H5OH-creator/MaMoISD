@@ -1,5 +1,6 @@
 import { bomResultsMarkup } from "./bom-view.js";
 import { loadData } from "./data.js";
+import { openTechnology } from "./technology.js";
 import { fetchJson, requestJson, submitJson } from "./api.js";
 import { formatBomMoney, formatDecimal, positiveDecimal } from "./decimal.js";
 import { els, isAdmin, state } from "./state.js";
@@ -372,6 +373,9 @@ export function initBom() {
     if (target) openBom(Number(target.dataset.id));
   });
   els.bomClose.addEventListener("click", () => els.bomDialog.close());
+  els.bomOpenTechnology.addEventListener("click", () => {
+    if (state.bom.product) openTechnology(state.bom.product.id);
+  });
   els.bomDialog.addEventListener("close", () => { ++state.bom.sessionId; ++state.bom.requestId; });
   document.addEventListener("auth-state-changed", () => { if (els.bomDialog.open) els.bomDialog.close(); });
   els.bomControls.addEventListener("submit", (event) => { event.preventDefault(); if (state.bom.product) reloadBom(); });

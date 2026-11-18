@@ -101,6 +101,7 @@ export const els = {
   bomControls: document.querySelector("#bomControls"),
   bomVersion: document.querySelector("#bomVersion"),
   bomQuantity: document.querySelector("#bomQuantity"),
+  bomOpenTechnology: document.querySelector("#bomOpenTechnology"),
   bomStatus: document.querySelector("#bomStatus"),
   bomResults: document.querySelector("#bomResults"),
   bomAdmin: document.querySelector("#bomAdmin"),

@@ -37,20 +37,29 @@ function optionList(items, placeholder, labelFn) {
     .join("");
 }
 
+function fillQualificationSelect(select, selectedValue = "") {
+  const qualificationEnum = state.enumerations.find((item) => item.name === "Квалификации");
+  if (!qualificationEnum) {
+    select.innerHTML = '<option value="">Перечисление «Квалификации» не найдено</option>';
+    return;
+  }
+  fillEnumValueSelect(select, selectedValue, qualificationEnum.id);
+}
+
 function fillDictionaries() {
   const dict = dictionaries();
   els.technologyOperationForm.elements.operation_class_id.innerHTML = optionList(dict.operationClasses, "Выберите класс", (item) => item.name);
   els.technologyOperationForm.elements.grc_id.innerHTML = optionList(dict.grcs, "Выберите ГРЦ", (item) => item.name);
   els.technologyOperationForm.elements.profession_id.innerHTML = optionList(dict.professions, "Выберите профессию", (item) => item.name);
-  fillEnumValueSelect(els.technologyOperationForm.elements.qualification_id, "", null);
+  fillQualificationSelect(els.technologyOperationForm.elements.qualification_id);
   els.grcDepartmentSelect.innerHTML = optionList(dict.departments, "Не привязан", (item) => item.name);
   els.rateProfessionSelect.innerHTML = optionList(dict.professions, "Выберите профессию", (item) => item.name);
-  fillEnumValueSelect(els.rateQualificationSelect, "", null);
+  fillQualificationSelect(els.rateQualificationSelect);
   els.classParentSelect.innerHTML = optionList(dict.operationClasses, "Без родителя", (item) => item.name);
   els.tpClassSelect.innerHTML = optionList(dict.operationClasses, "Выберите класс", (item) => item.name);
   els.tpGrcSelect.innerHTML = optionList(dict.grcs, "Выберите ГРЦ", (item) => item.name);
   els.tpProfessionSelect.innerHTML = optionList(dict.professions, "Выберите профессию", (item) => item.name);
-  fillEnumValueSelect(els.tpQualificationSelect, "", null);
+  fillQualificationSelect(els.tpQualificationSelect);
   const numericParameters = state.parameters.filter((parameter) => ["integer", "real"].includes(parameter.parameter_type));
   els.tpParameterSelect.innerHTML = optionList(numericParameters, "Без параметра", (item) => `${item.name} (${item.code})`);
   els.tpResourceParameterSelect.innerHTML = optionList(numericParameters, "Без параметра", (item) => `${item.name} (${item.code})`);
@@ -209,7 +218,7 @@ async function reloadOperations() {
   await refreshOperationDetails();
 }
 
-async function openTechnology(productId) {
+export async function openTechnology(productId) {
   const session = ++state.technology.sessionId;
   ++state.technology.requestId;
   Object.assign(state.technology, {

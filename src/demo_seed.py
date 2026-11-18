@@ -574,6 +574,256 @@ CONFIGURATION_VARIANTS = [
 DEMO_ORDERS = [(0, "1"), (1, "3")]
 
 
+# --- Маршрутная технология (лабораторная 6): справочники, маршруты, типовые техпроцессы ---
+
+TECHNOLOGY_DEPARTMENT = ("PROD", "Производство")
+
+# (обозначение, название)
+TECHNOLOGY_GRCS = [
+    ("WH", "Склад"),
+    ("ASSY", "Сборочный участок"),
+    ("BENCH", "Тестовый стенд"),
+    ("PACK", "Участок упаковки"),
+]
+
+# (обозначение, название)
+TECHNOLOGY_PROFESSIONS = [
+    ("PICKER", "Комплектовщик"),
+    ("ASSEMBLER", "Сборщик"),
+    ("TESTER", "Тестировщик"),
+    ("PACKER", "Упаковщик"),
+]
+
+QUALIFICATION_ENUM_NAME = "Квалификации"
+QUALIFICATIONS = ["Стажёр", "Специалист", "Старший"]
+
+# (профессия, квалификация, ставка ₽/час)
+TECHNOLOGY_RATES = [
+    ("PICKER", "Стажёр", "250.00"), ("PICKER", "Специалист", "300.00"), ("PICKER", "Старший", "350.00"),
+    ("ASSEMBLER", "Стажёр", "300.00"), ("ASSEMBLER", "Специалист", "400.00"), ("ASSEMBLER", "Старший", "500.00"),
+    ("TESTER", "Стажёр", "350.00"), ("TESTER", "Специалист", "450.00"), ("TESTER", "Старший", "550.00"),
+    ("PACKER", "Стажёр", "200.00"), ("PACKER", "Специалист", "250.00"), ("PACKER", "Старший", "300.00"),
+]
+
+# (обозначение, название)
+TECHNOLOGY_OPERATION_CLASSES = [
+    ("PICK", "Комплектация"),
+    ("ASM", "Сборка"),
+    ("CABLE", "Кабель-менеджмент"),
+    ("FLASH", "Прошивка"),
+    ("TEST", "Тестирование"),
+    ("PACK", "Упаковка"),
+]
+
+TOOLS_CATEGORY = {"code": "TOOLS", "name": "Инструменты и оснастка"}
+TOOLS_PRODUCTS = [
+    {"name": "Отвёртка Phillips", "price": "1200.00", "description": "Крестовая отвёртка для сборки системных блоков"},
+    {"name": "Пинцет антистатический", "price": "600.00", "description": "Точная укладка кабелей и мелких компонентов"},
+    {"name": "Антистатический браслет", "price": "400.00", "description": "Защита компонентов от статического электричества при сборке узлов"},
+    {"name": "Оснастка тестового стенда", "price": "15000.00", "description": "Стендовые платы и крепления для прогона изделий"},
+]
+
+# Маршруты изделий. Операции производственные (kind по умолчанию production) и закупные позиции
+# (kind="purchase", product — ключ BOM_PRODUCTS). flows: (потребляющая позиция, поставляющая
+# позиция, норма) — входные ресурсы между операциями; у закупных позиций потребитель — в
+# поле consumed_by. tools: {позиция операции: [названия оснастки]}.
+TECHNOLOGY_ROUTES = [
+    {
+        "product": ("ASM", "Игровой компьютер"),
+        "operations": [
+            {"position": 10, "name": "Комплектация", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
+            {"position": 20, "name": "Сборка", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "30", "piece_time": "90", "service": "assembly_work"},
+            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45"},
+            {"position": 40, "name": "Прошивка", "class": "FLASH", "grc": "BENCH", "profession": "TESTER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
+            {"position": 50, "name": "Тестирование", "class": "TEST", "grc": "BENCH", "profession": "TESTER", "qualification": "Старший", "setup_time": "30", "piece_time": "90", "service": "setup"},
+            {"position": 60, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48"},
+        ],
+        "purchases": [
+            {"position": 70, "product": "board", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 80, "product": "cpu", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 90, "product": "ram", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 100, "product": "ssd", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 110, "product": "gpu", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 120, "product": "psu", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 130, "product": "case", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 140, "product": "fans", "quantity": "3", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [(20, 10, "1"), (30, 20, "1"), (40, 30, "1"), (50, 40, "1"), (60, 50, "1")],
+        "tools": {
+            20: ["Отвёртка Phillips"],
+            30: ["Пинцет антистатический"],
+            50: ["Оснастка тестового стенда"],
+        },
+    },
+    {
+        "product": ("ASM", "Типовой игровой компьютер"),
+        "operations": [
+            {"position": 10, "name": "Комплектация", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
+            {"position": 20, "name": "Сборка", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "30", "piece_time": "90", "service": "assembly_work"},
+            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45"},
+            {"position": 40, "name": "Прошивка", "class": "FLASH", "grc": "BENCH", "profession": "TESTER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
+            {"position": 50, "name": "Тестирование", "class": "TEST", "grc": "BENCH", "profession": "TESTER", "qualification": "Старший", "setup_time": "30", "piece_time": "90", "service": "setup"},
+            {"position": 60, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48"},
+        ],
+        "purchases": [
+            {"position": 70, "product": "board", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 80, "product": "cpu", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 100, "product": "ssd", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 110, "product": "gpu", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 120, "product": "psu", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 130, "product": "case", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 140, "product": "fans", "quantity": "3", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [(20, 10, "1"), (30, 20, "1"), (40, 30, "1"), (50, 40, "1"), (60, 50, "1")],
+        "tools": {
+            20: ["Отвёртка Phillips"],
+            30: ["Пинцет антистатический"],
+            50: ["Оснастка тестового стенда"],
+        },
+    },
+    {
+        "product": ("ASM", "Комплект охлаждения"),
+        "operations": [
+            {"position": 10, "name": "Сборка комплекта", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "6", "piece_time": "24"},
+        ],
+        "purchases": [
+            {"position": 20, "product": "cooler", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 30, "product": "paste", "quantity": "2", "unit": "gram", "consumed_by": 10},
+        ],
+        "flows": [],
+        "tools": {10: ["Антистатический браслет"]},
+    },
+    {
+        "product": ("ASM", "Кабельный комплект"),
+        "operations": [
+            {"position": 10, "name": "Сборка кабельного комплекта", "class": "CABLE", "grc": "ASSY", "profession": "PICKER", "qualification": "Специалист", "setup_time": "10", "piece_time": "30"},
+        ],
+        "purchases": [
+            {"position": 20, "product": "sata", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 30, "product": "sata_power", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 40, "product": "pcie_power", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [],
+        "tools": {},
+    },
+    {
+        "product": ("ASM", "Крепёжный комплект"),
+        "operations": [
+            {"position": 10, "name": "Фасовка крепежа", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "10", "piece_time": "30"},
+        ],
+        "purchases": [
+            {"position": 20, "product": "screws", "quantity": "20", "unit": "pieces", "consumed_by": 10},
+            {"position": 30, "product": "standoffs", "quantity": "8", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [],
+        "tools": {},
+    },
+    {
+        "product": ("ASM", "Упаковочный комплект"),
+        "operations": [
+            {"position": 10, "name": "Сборка упаковки", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "6", "piece_time": "18"},
+        ],
+        "purchases": [
+            {"position": 20, "product": "box", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 30, "product": "bag", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [],
+        "tools": {},
+    },
+    {
+        "product": ("ASM", "Узел памяти типового ПК"),
+        "operations": [
+            {"position": 10, "name": "Сборка узла памяти", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "10", "piece_time": "20"},
+        ],
+        "purchases": [
+            {"position": 20, "product": "ram16_module", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 30, "product": "ram32_module", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [],
+        "tools": {10: ["Антистатический браслет"]},
+    },
+    {
+        "product": ("ASM", "Сервер Supermicro 2U"),
+        "operations": [
+            {"position": 10, "name": "Комплектация", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
+            {"position": 20, "name": "Сборка сервера", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Старший", "setup_time": "30", "piece_time": "120", "service": "server_work"},
+            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45"},
+            {"position": 40, "name": "Монтаж в стойку", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Старший", "setup_time": "20", "piece_time": "60"},
+            {"position": 50, "name": "Прошивка", "class": "FLASH", "grc": "BENCH", "profession": "TESTER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
+            {"position": 60, "name": "Тестирование и прожиг", "class": "TEST", "grc": "BENCH", "profession": "TESTER", "qualification": "Старший", "setup_time": "40", "piece_time": "180", "service": "server_test"},
+            {"position": 70, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48"},
+        ],
+        "purchases": [
+            {"position": 80, "product": "server_case", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 90, "product": "server_board", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 100, "product": "server_cpu", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 110, "product": "server_ram", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 120, "product": "server_ssd", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 130, "product": "server_psu", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 140, "product": "server_cooler", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+            {"position": 150, "product": "server_network", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 160, "product": "server_rails", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 170, "product": "server_organizer", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 180, "product": "server_sleds", "quantity": "8", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [(20, 10, "1"), (30, 20, "1"), (40, 30, "1"), (50, 40, "1"), (60, 50, "1"), (70, 60, "1")],
+        "tools": {
+            20: ["Отвёртка Phillips", "Антистатический браслет"],
+            30: ["Пинцет антистатический"],
+            60: ["Оснастка тестового стенда"],
+        },
+    },
+    {
+        "product": ("ASM", "Дисковая подсистема сервера"),
+        "operations": [
+            {"position": 10, "name": "Комплектация подсистемы", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "15", "piece_time": "30"},
+            {"position": 20, "name": "Сборка подсистемы", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "20", "piece_time": "60"},
+        ],
+        "purchases": [
+            {"position": 30, "product": "backplane", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 40, "product": "raid", "quantity": "1", "unit": "pieces", "consumed_by": 10},
+            {"position": 50, "product": "server_hdd", "quantity": "6", "unit": "pieces", "consumed_by": 10},
+            {"position": 60, "product": "sas_cable", "quantity": "2", "unit": "pieces", "consumed_by": 10},
+        ],
+        "flows": [(20, 10, "1")],
+        "tools": {20: ["Антистатический браслет"]},
+    },
+]
+
+TYPICAL_PROCESS = {
+    "code": "TP-TEST",
+    "name": "Типовое тестирование сборки",
+    "description": "Типовой техпроцесс прогона сборки на стенде; Тшт и норма расхода раскрываются по параметру «Длительность теста, мин»",
+}
+TYPICAL_PROCESS_PARAMETER = {"code": "test_duration", "name": "Длительность теста, мин"}
+TYPICAL_PROCESS_OPERATION = {
+    "position": 10, "class": "TEST", "grc": "BENCH", "profession": "TESTER",
+    "qualification": "Специалист", "setup_time": "10", "piece_time_base": "30",
+    "piece_time_coef": "5", "parameter": "test_duration",
+}
+TYPICAL_PROCESS_RESOURCE = {"product": "paste", "unit": "gram", "quantity_base": "1", "quantity_coef": "0.1", "parameter": "test_duration"}
+TYPICAL_PROCESS_DEMO_PRODUCT = {
+    "name": "Стендовый прогон типовой", "price": "5000.00",
+    "description": "Демонстрационное изделие с типовым техпроцессом тестирования",
+    "parameter_value": 60,
+}
+
+# Контрольные суммы маршрутной технологии на чистом каталоге.
+TECHNOLOGY_TOTALS = {
+    "materials_1": Decimal("145610.00"),
+    "labor_1": Decimal("4000.00"),
+    "costing_1": Decimal("149610.00"),
+    "materials_3": Decimal("436830.00"),
+    "labor_3": Decimal("9920.00"),
+    "costing_3": Decimal("446750.00"),
+    "minutes_1": Decimal("614"),
+    "minutes_3": Decimal("1524"),
+    "demo_costing": Decimal("6015.00"),
+    "demo_materials": Decimal("3465.00"),
+    "demo_labor": Decimal("2550.00"),
+}
+
+
 class SeedError(RuntimeError):
     pass
 
@@ -641,6 +891,13 @@ class DemoSeeder:
         self.categories: dict[str, dict[str, Any]] = {}
         self.products: dict[tuple[int, str], dict[str, Any]] = {}
         self.versions: dict[str, dict[str, Any]] = {}
+        self.departments: dict[str, dict[str, Any]] = {}
+        self.grcs: dict[str, dict[str, Any]] = {}
+        self.professions: dict[str, dict[str, Any]] = {}
+        self.operation_classes: dict[str, dict[str, Any]] = {}
+        self.typical_processes: dict[str, dict[str, Any]] = {}
+        self.existing_rates: set[tuple[int, int]] = set()
+        self.tools: dict[str, dict[str, Any]] = {}
 
     def run(self) -> None:
         root = self.client.request("GET", "/database/tree")
@@ -655,6 +912,7 @@ class DemoSeeder:
         self._seed_assignments()
         self._seed_products()
         self._seed_bom()
+        self._seed_technology()
         variants = self._seed_configuration()
         self._seed_orders(variants)
         info = self.client.request("GET", "/database/info")
@@ -680,6 +938,19 @@ class DemoSeeder:
             self.parameters[f"existing:{parameter['code'].casefold()}"] = parameter
         for category in self.client.request("GET", "/database/categories"):
             self.categories[f"existing:{category['code'].casefold()}"] = category
+        for collection, target in (
+            ("/database/departments", self.departments),
+            ("/database/grcs", self.grcs),
+            ("/database/professions", self.professions),
+            ("/database/operation-classes", self.operation_classes),
+            ("/database/typical-processes", self.typical_processes),
+        ):
+            for item in self.client.request("GET", collection):
+                target[f"existing:{item['code'].casefold()}"] = item
+        self.existing_rates = {
+            (rate["profession_id"], rate["qualification_id"])
+            for rate in self.client.request("GET", "/database/profession-rates")
+        }
         offset = 0
         while True:
             page = self.client.request("POST", "/database/products/search", {
@@ -989,6 +1260,385 @@ class DemoSeeder:
             "reason": "Демонстрационное примечание REGISTER_CHANGE",
         })
         self.created["change_notes"] += 1
+
+    # --- Маршрутная технология (лабораторная 6): справочники, маршруты, типовые техпроцессы ---
+
+    def _seed_technology(self) -> None:
+        self._seed_technology_dictionaries()
+        self._seed_tools()
+        self._seed_routes()
+        self._seed_typical_process()
+        self._verify_technology_totals()
+
+    def _seed_technology_dictionaries(self) -> None:
+        department = self.departments.get(f"existing:{TECHNOLOGY_DEPARTMENT[0].casefold()}")
+        if department is None:
+            department = self.client.request("POST", "/database/departments", {
+                "code": TECHNOLOGY_DEPARTMENT[0], "name": TECHNOLOGY_DEPARTMENT[1],
+                "description": "Сборочное производство демонстрационного примера",
+            })
+            self.created["departments"] += 1
+        else:
+            self.skipped["departments"] += 1
+        self.departments[TECHNOLOGY_DEPARTMENT[0]] = department
+
+        for code, name in TECHNOLOGY_GRCS:
+            existing = self.grcs.get(f"existing:{code.casefold()}")
+            if existing is not None:
+                self.grcs[code] = existing
+                self.skipped["grcs"] += 1
+                continue
+            self.grcs[code] = self.client.request("POST", "/database/grcs", {
+                "code": code, "name": name, "department_id": department["id"], "description": None,
+            })
+            self.created["grcs"] += 1
+
+        for code, name in TECHNOLOGY_PROFESSIONS:
+            existing = self.professions.get(f"existing:{code.casefold()}")
+            if existing is not None:
+                self.professions[code] = existing
+                self.skipped["professions"] += 1
+                continue
+            self.professions[code] = self.client.request("POST", "/database/professions", {
+                "code": code, "name": name, "description": None,
+            })
+            self.created["professions"] += 1
+
+        enumeration = self.enumerations.get(f"existing:{QUALIFICATION_ENUM_NAME.casefold()}")
+        if enumeration is None:
+            enumeration = self.client.request("POST", "/database/enumerations", {
+                "name": QUALIFICATION_ENUM_NAME,
+                "description": "Квалификации исполнителей маршрутной технологии",
+            })
+            self.created["enumerations"] += 1
+        else:
+            self.skipped["enumerations"] += 1
+        existing_values = self.client.request("GET", f"/database/enumerations/{enumeration['id']}/values")
+        values_by_name = {
+            item["value"].casefold(): item for item in existing_values
+            if item["item_type"] == "value" and item["value"] is not None
+        }
+        for priority, value in enumerate(QUALIFICATIONS, start=1):
+            enum_value = values_by_name.get(value.casefold())
+            if enum_value is None:
+                enum_value = self.client.request("POST", f"/database/enumerations/{enumeration['id']}/values", {
+                    "item_type": "value", "value": value, "child_enum_id": None,
+                    "priority": priority * 10, "description": None,
+                })
+                self.created["enumeration_values"] += 1
+            else:
+                self.skipped["enumeration_values"] += 1
+            self.enum_values[value.casefold()] = enum_value
+
+        for profession_code, qualification, hourly_rate in TECHNOLOGY_RATES:
+            profession = self.professions[profession_code]
+            qualification_id = self.enum_values[qualification.casefold()]["id"]
+            if (profession["id"], qualification_id) in self.existing_rates:
+                self.skipped["profession_rates"] += 1
+                continue
+            self.client.request(
+                "PUT",
+                f"/database/professions/{profession['id']}/rates/{qualification_id}",
+                {"hourly_rate": hourly_rate},
+            )
+            self.created["profession_rates"] += 1
+
+        for code, name in TECHNOLOGY_OPERATION_CLASSES:
+            existing = self.operation_classes.get(f"existing:{code.casefold()}")
+            if existing is not None:
+                self.operation_classes[code] = existing
+                self.skipped["operation_classes"] += 1
+                continue
+            self.operation_classes[code] = self.client.request("POST", "/database/operation-classes", {
+                "code": code, "name": name, "parent_id": None, "description": None,
+            })
+            self.created["operation_classes"] += 1
+        print(
+            f"Технология: подразделение, {len(TECHNOLOGY_GRCS)} ГРЦ, {len(TECHNOLOGY_PROFESSIONS)} профессий, "
+            f"{len(TECHNOLOGY_RATES)} ставок, {len(TECHNOLOGY_OPERATION_CLASSES)} классов операций"
+        )
+
+    def _seed_tools(self) -> None:
+        category = self.categories.get(f"existing:{TOOLS_CATEGORY['code'].casefold()}")
+        if category is None:
+            root = self.client.request("GET", "/database/tree")
+            category = self.client.request("POST", "/database/categories", {
+                "name": TOOLS_CATEGORY["name"], "code": TOOLS_CATEGORY["code"],
+                "parent_id": root["id"], "sort_order": 900, "quantity_unit_id": None,
+            })
+            self.created["tool_categories"] += 1
+        else:
+            self.skipped["tool_categories"] += 1
+        self.categories[TOOLS_CATEGORY["code"]] = category
+        for definition in TOOLS_PRODUCTS:
+            key = (category["id"], definition["name"].casefold())
+            existing = self.products.get(key)
+            if existing is not None:
+                self.tools[definition["name"]] = existing
+                self.skipped["tool_products"] += 1
+                continue
+            created = self.client.request("POST", "/database/products", {
+                "category_id": category["id"], "name": definition["name"],
+                "price": definition["price"], "quantity": 10,
+                "description": definition["description"],
+                "parameter_values": [], "product_kind": "part",
+            })
+            self.client.request("PATCH", f"/database/products/{created['id']}/status", {"status": "active"})
+            self.products[key] = created
+            self.tools[definition["name"]] = created
+            self.created["tool_products"] += 1
+        print(f"Инструменты и оснастка: {len(TOOLS_PRODUCTS)} изделий в категории {TOOLS_CATEGORY['code']}")
+
+    def _operation_payload(self, definition: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "kind": "production",
+            "position": definition["position"],
+            "name": definition["name"],
+            "operation_class_id": self.operation_classes[definition["class"]]["id"],
+            "grc_id": self.grcs[definition["grc"]]["id"],
+            "profession_id": self.professions[definition["profession"]]["id"],
+            "qualification_id": self.enum_values[definition["qualification"].casefold()]["id"],
+            "setup_time": definition["setup_time"],
+            "piece_time": definition["piece_time"],
+            "lead_time": None,
+            "resource_product_id": None,
+            "service_product_id": (
+                self.versions[definition["service"]]["product_id"] if definition.get("service") else None
+            ),
+        }
+
+    def _ensure_route(self, product: dict[str, Any], route: dict[str, Any]) -> None:
+        operations = self.client.request("GET", f"/database/products/{product['id']}/operations")
+        by_position = {operation["position"]: operation for operation in operations}
+        for definition in route["operations"]:
+            position = definition["position"]
+            if position in by_position:
+                self.skipped["route_operations"] += 1
+                continue
+            by_position[position] = self.client.request(
+                "POST", f"/database/products/{product['id']}/operations", self._operation_payload(definition),
+            )
+            self.created["route_operations"] += 1
+        for definition in route["purchases"]:
+            position = definition["position"]
+            if position in by_position:
+                self.skipped["route_operations"] += 1
+                continue
+            by_position[position] = self.client.request(
+                "POST", f"/database/products/{product['id']}/operations", {
+                    "kind": "purchase",
+                    "position": position,
+                    "name": None,
+                    "operation_class_id": None,
+                    "grc_id": None,
+                    "profession_id": None,
+                    "qualification_id": None,
+                    "setup_time": None,
+                    "piece_time": None,
+                    "lead_time": None,
+                    "resource_product_id": self.versions[definition["product"]]["product_id"],
+                    "service_product_id": None,
+                },
+            )
+            self.created["route_operations"] += 1
+
+        inputs = [
+            (definition["consumed_by"], definition["position"], definition["quantity"], definition["unit"])
+            for definition in route["purchases"]
+        ] + [(out_position, in_position, quantity, "pieces") for out_position, in_position, quantity in route["flows"]]
+        for out_position, in_position, quantity, unit in inputs:
+            out_operation = by_position[out_position]
+            in_operation = by_position[in_position]
+            existing_inputs = self.client.request(
+                "GET", f"/database/route-operations/{out_operation['id']}/inputs",
+            )
+            if any(row["in_operation_id"] == in_operation["id"] for row in existing_inputs):
+                self.skipped["operation_inputs"] += 1
+                continue
+            self.client.request("POST", f"/database/route-operations/{out_operation['id']}/inputs", {
+                "in_operation_id": in_operation["id"], "quantity": quantity,
+                "for_quantity": "1", "unit_id": self.units[unit]["id"],
+            })
+            self.created["operation_inputs"] += 1
+
+        for position, tool_names in (route.get("tools") or {}).items():
+            operation = by_position[position]
+            existing_resources = self.client.request(
+                "GET", f"/database/route-operations/{operation['id']}/resources",
+            )
+            attached = {resource["product_id"] for resource in existing_resources}
+            for tool_name in tool_names:
+                tool = self.tools[tool_name]
+                if tool["id"] in attached:
+                    self.skipped["operation_resources"] += 1
+                    continue
+                self.client.request("POST", f"/database/route-operations/{operation['id']}/resources", {
+                    "product_id": tool["id"], "quantity": "1", "note": "Демонстрационная оснастка",
+                })
+                self.created["operation_resources"] += 1
+
+    def _seed_routes(self) -> None:
+        for route in TECHNOLOGY_ROUTES:
+            product = self._product_by(*route["product"])
+            self._ensure_route(product, route)
+        print(f"Маршруты изделий: {len(TECHNOLOGY_ROUTES)} изделий")
+
+    def _seed_typical_process(self) -> None:
+        parameter = self.parameters.get(f"existing:{TYPICAL_PROCESS_PARAMETER['code'].casefold()}")
+        if parameter is None:
+            parameter = self.client.request("POST", "/database/parameters", {
+                "code": TYPICAL_PROCESS_PARAMETER["code"],
+                "name": TYPICAL_PROCESS_PARAMETER["name"],
+                "description": "Параметр формул типового техпроцесса тестирования",
+                "parameter_type": "integer", "unit_id": None, "enum_id": None,
+            })
+            self.created["parameters"] += 1
+        else:
+            if parameter["parameter_type"] != "integer":
+                raise SeedError(
+                    f"Параметр «{TYPICAL_PROCESS_PARAMETER['code']}» существует с типом "
+                    f"«{parameter['parameter_type']}» вместо integer"
+                )
+            self.skipped["parameters"] += 1
+        self.parameters[TYPICAL_PROCESS_PARAMETER["code"]] = parameter
+
+        assembly = self.categories["ASM"]
+        assignments = self.client.request("GET", f"/database/categories/{assembly['id']}/parameters")
+        if any(item["parameter_id"] == parameter["id"] for item in assignments):
+            self.skipped["category_parameters"] += 1
+        else:
+            self.client.request("POST", f"/database/categories/{assembly['id']}/parameters", {
+                "parameter_id": parameter["id"], "priority": 900,
+                "is_required": False, "min_value": None, "max_value": None,
+            })
+            self.created["category_parameters"] += 1
+
+        typical_process = self.typical_processes.get(f"existing:{TYPICAL_PROCESS['code'].casefold()}")
+        if typical_process is None:
+            typical_process = self.client.request("POST", "/database/typical-processes", {
+                "code": TYPICAL_PROCESS["code"], "name": TYPICAL_PROCESS["name"],
+                "description": TYPICAL_PROCESS["description"],
+            })
+            self.created["typical_processes"] += 1
+        else:
+            self.skipped["typical_processes"] += 1
+        self.typical_processes[TYPICAL_PROCESS["code"]] = typical_process
+
+        operations = self.client.request(
+            "GET", f"/database/typical-processes/{typical_process['id']}/operations",
+        )
+        operation = next(
+            (item for item in operations if item["position"] == TYPICAL_PROCESS_OPERATION["position"]), None,
+        )
+        if operation is not None:
+            self.skipped["typical_process_operations"] += 1
+        else:
+            definition = TYPICAL_PROCESS_OPERATION
+            operation = self.client.request(
+                "POST", f"/database/typical-processes/{typical_process['id']}/operations", {
+                    "position": definition["position"],
+                    "operation_class_id": self.operation_classes[definition["class"]]["id"],
+                    "grc_id": self.grcs[definition["grc"]]["id"],
+                    "profession_id": self.professions[definition["profession"]]["id"],
+                    "qualification_id": self.enum_values[definition["qualification"].casefold()]["id"],
+                    "setup_time": definition["setup_time"],
+                    "piece_time_base": definition["piece_time_base"],
+                    "piece_time_coef": definition["piece_time_coef"],
+                    "piece_time_parameter_id": parameter["id"],
+                },
+            )
+            self.created["typical_process_operations"] += 1
+
+        resources = self.client.request(
+            "GET", f"/database/typical-process-operations/{operation['id']}/resources",
+        )
+        resource_product = self.versions[TYPICAL_PROCESS_RESOURCE["product"]]["product_id"]
+        if any(item["product_id"] == resource_product for item in resources):
+            self.skipped["typical_process_resources"] += 1
+        else:
+            self.client.request(
+                "POST", f"/database/typical-process-operations/{operation['id']}/resources", {
+                    "product_id": resource_product,
+                    "unit_id": self.units[TYPICAL_PROCESS_RESOURCE["unit"]]["id"],
+                    "quantity_base": TYPICAL_PROCESS_RESOURCE["quantity_base"],
+                    "quantity_coef": TYPICAL_PROCESS_RESOURCE["quantity_coef"],
+                    "parameter_id": parameter["id"],
+                },
+            )
+            self.created["typical_process_resources"] += 1
+
+        demo_key = (assembly["id"], TYPICAL_PROCESS_DEMO_PRODUCT["name"].casefold())
+        demo = self.products.get(demo_key)
+        if demo is None:
+            demo = self.client.request("POST", "/database/products", {
+                "category_id": assembly["id"],
+                "name": TYPICAL_PROCESS_DEMO_PRODUCT["name"],
+                "price": TYPICAL_PROCESS_DEMO_PRODUCT["price"],
+                "quantity": 1,
+                "description": TYPICAL_PROCESS_DEMO_PRODUCT["description"],
+                "parameter_values": [{"parameter_id": parameter["id"], "val_int": TYPICAL_PROCESS_DEMO_PRODUCT["parameter_value"]}],
+                "product_kind": "complex",
+            })
+            self.client.request("PATCH", f"/database/products/{demo['id']}/status", {"status": "active"})
+            self.products[demo_key] = demo
+            self.created["technology_products"] += 1
+        else:
+            self.skipped["technology_products"] += 1
+        self._ensure_version(demo["id"])
+        demo_state = self.client.request("GET", f"/database/products/{demo['id']}")
+        if demo_state["typical_process_id"] == typical_process["id"]:
+            self.skipped["typical_process_assignments"] += 1
+        else:
+            self.client.request("POST", f"/database/products/{demo['id']}/typical-process", {
+                "typical_process_id": typical_process["id"],
+            })
+            self.created["typical_process_assignments"] += 1
+        print(f"Типовой техпроцесс «{TYPICAL_PROCESS['name']}» назначен изделию «{TYPICAL_PROCESS_DEMO_PRODUCT['name']}»")
+
+    def _verify_technology_totals(self) -> None:
+        pc = self._product_by("ASM", "Игровой компьютер")
+        base_url = f"/database/products/{pc['id']}/technology"
+        one = self.client.request("POST", f"{base_url}/costing", {"production_quantity": "1"})
+        triple = self.client.request("POST", f"{base_url}/costing", {"production_quantity": "3"})
+        labor_one = self.client.request("POST", f"{base_url}/labor", {"production_quantity": "1"})
+        labor_triple = self.client.request("POST", f"{base_url}/labor", {"production_quantity": "3"})
+        if self.pristine_catalog:
+            checks = [
+                (one["materials"]["total_cost"], TECHNOLOGY_TOTALS["materials_1"], "материалы одного ПК"),
+                (one["labor"]["total_cost"], TECHNOLOGY_TOTALS["labor_1"], "труд одного ПК"),
+                (one["total_cost"], TECHNOLOGY_TOTALS["costing_1"], "себестоимость одного ПК"),
+                (triple["materials"]["total_cost"], TECHNOLOGY_TOTALS["materials_3"], "материалы трёх ПК"),
+                (triple["labor"]["total_cost"], TECHNOLOGY_TOTALS["labor_3"], "труд трёх ПК"),
+                (triple["total_cost"], TECHNOLOGY_TOTALS["costing_3"], "себестоимость трёх ПК"),
+                (labor_one["total_minutes"], TECHNOLOGY_TOTALS["minutes_1"], "минуты труда одного ПК"),
+                (labor_triple["total_minutes"], TECHNOLOGY_TOTALS["minutes_3"], "минуты труда трёх ПК"),
+            ]
+            for actual, expected, label in checks:
+                if Decimal(actual) != expected:
+                    raise SeedError(f"Контрольная сумма «{label}»: {actual} вместо {expected}")
+        print(
+            f"Контрольная калькуляция ПК: {self._format_money(one['total_cost'])} ₽ "
+            f"(материалы {self._format_money(one['materials']['total_cost'])} ₽, "
+            f"труд {self._format_money(one['labor']['total_cost'])} ₽, "
+            f"трудоёмкость {format(Decimal(labor_one['total_minutes']), 'f')} мин), "
+            f"три ПК — {self._format_money(triple['total_cost'])} ₽ "
+            f"(материалы {self._format_money(triple['materials']['total_cost'])} ₽, "
+            f"труд {self._format_money(triple['labor']['total_cost'])} ₽)"
+        )
+        demo = self._product_by("ASM", TYPICAL_PROCESS_DEMO_PRODUCT["name"])
+        demo_costing = self.client.request(
+            "POST", f"/database/products/{demo['id']}/technology/costing", {"production_quantity": "1"},
+        )
+        if self.pristine_catalog:
+            checks = [
+                (demo_costing["materials"]["total_cost"], TECHNOLOGY_TOTALS["demo_materials"], "материалы ТПП"),
+                (demo_costing["labor"]["total_cost"], TECHNOLOGY_TOTALS["demo_labor"], "труд ТПП"),
+                (demo_costing["total_cost"], TECHNOLOGY_TOTALS["demo_costing"], "калькуляция ТПП"),
+            ]
+            for actual, expected, label in checks:
+                if Decimal(actual) != expected:
+                    raise SeedError(f"Контрольная сумма «{label}»: {actual} вместо {expected}")
+        print(f"Контрольная калькуляция типового ТПП: {self._format_money(demo_costing['total_cost'])} ₽")
 
     def _format_money(self, value: str) -> str:
         return format(Decimal(value).quantize(Decimal("0.01")), "f")

@@ -3,7 +3,20 @@ from decimal import Decimal
 
 import pytest
 
-from src.demo_seed import ApiClient, BOM_PRODUCTS, CATEGORIES, CONFIGURATION_VARIANTS, DemoSeeder, SeedError
+from src.demo_seed import (
+    ApiClient,
+    BOM_PRODUCTS,
+    CATEGORIES,
+    CONFIGURATION_VARIANTS,
+    DemoSeeder,
+    QUALIFICATION_ENUM_NAME,
+    SeedError,
+    TECHNOLOGY_GRCS,
+    TECHNOLOGY_OPERATION_CLASSES,
+    TECHNOLOGY_PROFESSIONS,
+    TECHNOLOGY_RATES,
+    TOOLS_PRODUCTS,
+)
 from src.tests.conftest import TEST_DATABASE
 from src.tests.db_support import _snapshot
 
@@ -51,6 +64,19 @@ def test_demo_seed_totals_contents_orders_and_no_writes_on_repeat(app_client, ad
         expected = CONFIGURATION_VARIANTS[0 if view['configuration']['ram_gb'] == '32' else 1][2]
         assert Decimal(view['calculation']['total_cost']) == expected*Decimal(order['quantity'])
     assert seed.created['products'] == sum(len(category['products']) for category in CATEGORIES)
+    tech_costing = client.request('POST', f"/database/products/{pc['id']}/technology/costing", {})
+    assert Decimal(tech_costing['total_cost']) == 149610
+    assert Decimal(tech_costing['materials']['total_cost']) == 145610
+    assert Decimal(tech_costing['labor']['total_cost']) == 4000
+    labor = client.request('POST', f"/database/products/{pc['id']}/technology/labor", {})
+    assert Decimal(labor['total_minutes']) == 614
+    route = client.request('GET', f"/database/products/{pc['id']}/technology/route")
+    routed = [node for node in route['nodes'] if node['has_route']]
+    assert route['nodes'][0]['has_route'] and len(routed) >= 5
+    triple_costing = client.request('POST', f"/database/products/{pc['id']}/technology/costing", {'production_quantity': '3'})
+    assert Decimal(triple_costing['materials']['total_cost']) == 436830
+    assert Decimal(triple_costing['labor']['total_cost']) == 9920
+    assert Decimal(triple_costing['total_cost']) == 446750
     before = _snapshot(TEST_DATABASE)
     repeat = DemoSeeder(client)
     repeat.run()
@@ -68,6 +94,60 @@ def test_demo_seed_totals_contents_orders_and_no_writes_on_repeat(app_client, ad
     repeat = DemoSeeder(client)
     repeat.run()
     assert not repeat.created and _snapshot(TEST_DATABASE) == before
+
+
+def test_demo_seed_technology_dictionaries_routes_and_typical_process(app_client, admin_headers):
+    client = SeedClient(app_client, admin_headers)
+    seed = DemoSeeder(client)
+    seed.run()
+    departments = client.request('GET', '/database/departments')
+    assert [item['code'] for item in departments] == ['PROD']
+    grcs = client.request('GET', '/database/grcs')
+    assert {item['code'] for item in grcs} == {code for code, _ in TECHNOLOGY_GRCS}
+    professions = client.request('GET', '/database/professions')
+    assert {item['code'] for item in professions} == {code for code, _ in TECHNOLOGY_PROFESSIONS}
+    classes = client.request('GET', '/database/operation-classes')
+    assert {item['code'] for item in classes} == {code for code, _ in TECHNOLOGY_OPERATION_CLASSES}
+    rates = client.request('GET', '/database/profession-rates')
+    assert len(rates) == len(TECHNOLOGY_RATES)
+    enumerations = client.request('GET', '/database/enumerations')
+    qualification_enum = next(item for item in enumerations if item['name'] == QUALIFICATION_ENUM_NAME)
+    values = client.request('GET', f"/database/enumerations/{qualification_enum['id']}/values")
+    assert {item['value'] for item in values if item['item_type'] == 'value'} == {'Стажёр', 'Специалист', 'Старший'}
+
+    pc = seed._product_by('ASM', 'Игровой компьютер')
+    operations = client.request('GET', f"/database/products/{pc['id']}/operations")
+    assert len(operations) == 14
+    production = [operation for operation in operations if operation['kind'] == 'production']
+    assert len(production) == 6
+    assembly = next(operation for operation in production if operation['position'] == 20)
+    assert assembly['service_product_name'] == 'Сборка и кабель-менеджмент специалистом'
+    resources = client.request('GET', f"/database/route-operations/{assembly['id']}/resources")
+    assert any(resource['product_name'] == 'Отвёртка Phillips' for resource in resources)
+    inputs = client.request('GET', f"/database/route-operations/{assembly['id']}/inputs")
+    assert any(row['in_position'] == 10 for row in inputs)
+
+    tools_category = next(item for item in client.request('GET', '/database/categories') if item['code'] == 'TOOLS')
+    products_page = client.request('POST', '/database/products/search', {
+        'filters': [], 'limit': 100, 'offset': 0, 'category_id': tools_category['id'], 'sort': 'default',
+    })
+    assert products_page['total'] == len(TOOLS_PRODUCTS)
+
+    demo = seed._product_by('ASM', 'Стендовый прогон типовой')
+    demo_state = client.request('GET', f"/database/products/{demo['id']}")
+    assert demo_state['typical_process_id']
+    demo_costing = client.request('POST', f"/database/products/{demo['id']}/technology/costing", {})
+    assert Decimal(demo_costing['materials']['total_cost']) == Decimal('3465.00')
+    assert Decimal(demo_costing['labor']['total_cost']) == Decimal('2550.00')
+    assert Decimal(demo_costing['total_cost']) == Decimal('6015.00')
+    demo_route = client.request('GET', f"/database/products/{demo['id']}/technology/route")
+    assert demo_route['nodes'][0]['typical_process_id'] == demo_state['typical_process_id']
+
+    before = _snapshot(TEST_DATABASE)
+    repeat = DemoSeeder(client)
+    repeat.run()
+    assert not repeat.created
+    assert _snapshot(TEST_DATABASE) == before
 
 
 def test_demo_seed_resumes_after_interrupted_variant_creation(app_client, admin_headers):

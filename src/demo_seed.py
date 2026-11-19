@@ -403,10 +403,10 @@ CATEGORIES = [
         "parameters": [],
         "required": [],
         "products": [
-            product("Сборка и кабель-менеджмент специалистом", "2500.00", 20, "Сборка системного блока и укладка кабелей; норма — час работы", kind="service"),
-            product("Первичная настройка и тестирование", "1500.00", 20, "Первоначальная настройка, стресс-тест и приёмка сборки", kind="service"),
-            product("Сборка сервера и монтаж в стойку", "3000.00", 10, "Сборка сервера, установка в стойку и коммутация; норма — час работы", kind="service"),
-            product("Тестирование сервера и прожиг", "5000.00", 10, "Проверка серверных компонентов под нагрузкой и суточный прожиг", kind="service"),
+            product("Сборка", "2500.00", 20, "Сборка системного блока и серверов; норма — час работы", kind="service"),
+            product("Прошивка/первичная настройка", "1500.00", 20, "Прошивка устройств, первичная настройка, стресс-тест и приёмка сборки", kind="service"),
+            product("Кабель-менеджмент", "1000.00", 20, "Укладка и фиксация кабелей; норма — час работы", kind="service"),
+            product("Упаковка", "500.00", 20, "Упаковка изделия в коробку с защитой; норма — услуга", kind="service"),
         ],
     },
     {
@@ -450,8 +450,10 @@ BOM_PRODUCTS = {
     "screws": ("MOUNT", "Винты M3 и 6-32"),
     "standoffs": ("MOUNT", "Стойки материнской платы"),
     "fans": ("FAN", "Arctic P12 PWM PST"),
-    "assembly_work": ("WORK", "Сборка и кабель-менеджмент специалистом"),
-    "setup": ("WORK", "Первичная настройка и тестирование"),
+    "assembly_work": ("WORK", "Сборка"),
+    "setup": ("WORK", "Прошивка/первичная настройка"),
+    "cable_work": ("WORK", "Кабель-менеджмент"),
+    "pack_service": ("WORK", "Упаковка"),
     "box": ("PACK", "Транспортировочная коробка"),
     "bag": ("PACK", "Антистатическая упаковка"),
     "server_case": ("CASE", "Supermicro CSE-825TQ-R740LPB"),
@@ -469,8 +471,8 @@ BOM_PRODUCTS = {
     "server_rails": ("RACK", "Supermicro MCP-290-00053-0N"),
     "server_organizer": ("RACK", "StarTech.com CMVELC1U"),
     "server_sleds": ("MOUNT", "Supermicro MCP-220-00075-0B"),
-    "server_work": ("WORK", "Сборка сервера и монтаж в стойку"),
-    "server_test": ("WORK", "Тестирование сервера и прожиг"),
+    "server_work": ("WORK", "Сборка"),
+    "server_test": ("WORK", "Прошивка/первичная настройка"),
 }
 
 # Сборочные узлы и готовые изделия: (ключ, код категории, имя, компоненты).
@@ -633,10 +635,10 @@ TECHNOLOGY_ROUTES = [
         "operations": [
             {"position": 10, "name": "Комплектация", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
             {"position": 20, "name": "Сборка", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "30", "piece_time": "90", "service": "assembly_work"},
-            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45"},
+            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45", "service": "cable_work"},
             {"position": 40, "name": "Прошивка", "class": "FLASH", "grc": "BENCH", "profession": "TESTER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
             {"position": 50, "name": "Тестирование", "class": "TEST", "grc": "BENCH", "profession": "TESTER", "qualification": "Старший", "setup_time": "30", "piece_time": "90", "service": "setup"},
-            {"position": 60, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48"},
+            {"position": 60, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48", "service": "pack_service"},
         ],
         "purchases": [
             {"position": 70, "product": "board", "quantity": "1", "unit": "pieces", "consumed_by": 10},
@@ -660,10 +662,10 @@ TECHNOLOGY_ROUTES = [
         "operations": [
             {"position": 10, "name": "Комплектация", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
             {"position": 20, "name": "Сборка", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "30", "piece_time": "90", "service": "assembly_work"},
-            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45"},
+            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45", "service": "cable_work"},
             {"position": 40, "name": "Прошивка", "class": "FLASH", "grc": "BENCH", "profession": "TESTER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
             {"position": 50, "name": "Тестирование", "class": "TEST", "grc": "BENCH", "profession": "TESTER", "qualification": "Старший", "setup_time": "30", "piece_time": "90", "service": "setup"},
-            {"position": 60, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48"},
+            {"position": 60, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48", "service": "pack_service"},
         ],
         "purchases": [
             {"position": 70, "product": "board", "quantity": "1", "unit": "pieces", "consumed_by": 10},
@@ -747,11 +749,11 @@ TECHNOLOGY_ROUTES = [
         "operations": [
             {"position": 10, "name": "Комплектация", "class": "PICK", "grc": "WH", "profession": "PICKER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
             {"position": 20, "name": "Сборка сервера", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Старший", "setup_time": "30", "piece_time": "120", "service": "server_work"},
-            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45"},
+            {"position": 30, "name": "Кабель-менеджмент", "class": "CABLE", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Специалист", "setup_time": "15", "piece_time": "45", "service": "cable_work"},
             {"position": 40, "name": "Монтаж в стойку", "class": "ASM", "grc": "ASSY", "profession": "ASSEMBLER", "qualification": "Старший", "setup_time": "20", "piece_time": "60"},
             {"position": 50, "name": "Прошивка", "class": "FLASH", "grc": "BENCH", "profession": "TESTER", "qualification": "Специалист", "setup_time": "20", "piece_time": "40"},
             {"position": 60, "name": "Тестирование и прожиг", "class": "TEST", "grc": "BENCH", "profession": "TESTER", "qualification": "Старший", "setup_time": "40", "piece_time": "180", "service": "server_test"},
-            {"position": 70, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48"},
+            {"position": 70, "name": "Упаковка", "class": "PACK", "grc": "PACK", "profession": "PACKER", "qualification": "Специалист", "setup_time": "12", "piece_time": "48", "service": "pack_service"},
         ],
         "purchases": [
             {"position": 80, "product": "server_case", "quantity": "1", "unit": "pieces", "consumed_by": 10},

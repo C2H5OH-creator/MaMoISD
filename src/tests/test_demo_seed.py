@@ -121,7 +121,7 @@ def test_demo_seed_technology_dictionaries_routes_and_typical_process(app_client
     production = [operation for operation in operations if operation['kind'] == 'production']
     assert len(production) == 6
     assembly = next(operation for operation in production if operation['position'] == 20)
-    assert assembly['service_product_name'] == 'Сборка и кабель-менеджмент специалистом'
+    assert assembly['service_product_name'] == 'Сборка'
     resources = client.request('GET', f"/database/route-operations/{assembly['id']}/resources")
     assert any(resource['product_name'] == 'Отвёртка Phillips' for resource in resources)
     inputs = client.request('GET', f"/database/route-operations/{assembly['id']}/inputs")

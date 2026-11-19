@@ -50,6 +50,7 @@ export const state = {
     busy: false, loading: false, results: null, productionQuantity: "1",
     dictionariesLoaded: false,
     selectedTypicalId: null, tpOperations: [], selectedTpOperationId: null,
+    serviceProducts: [],
   },
 };
 

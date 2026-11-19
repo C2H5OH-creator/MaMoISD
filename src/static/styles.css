@@ -1008,6 +1008,9 @@ textarea:focus {
 .bom-totals div:last-child { border-color: var(--green); }
 .bom-help { color: var(--muted); font-size: .9rem; }
 .bom-table-wrap { overflow-x: auto; margin-bottom: 26px; }
+.tech-purchases { margin-bottom: 26px; }
+.tech-purchases > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.tech-purchases[open] > summary { color: var(--muted); }
 .bom-dialog table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .bom-dialog caption { text-align: left; color: var(--muted); padding: 8px 0; }
 .bom-dialog td,.bom-dialog th { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; }

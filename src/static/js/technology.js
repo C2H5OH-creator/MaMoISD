@@ -86,26 +86,47 @@ function renderRouteSection() {
     els.technologyOperations.innerHTML = '<p class="empty">Операции маршрута пока не добавлены.</p>';
     return;
   }
-  const rows = tech.operations.map((operation) => `
+  const production = tech.operations.filter((operation) => operation.kind !== "purchase");
+  const purchases = tech.operations.filter((operation) => operation.kind === "purchase");
+  const rows = production.map((operation) => `
     <tr data-tech-action="select-operation" data-id="${operation.id}" class="${operation.id === tech.selectedOperationId ? "is-selected" : ""}" style="cursor: pointer">
       <td>${operation.position}</td>
-      <td>${kindBadge(operation.kind)}</td>
       <td>${escapeHtml(operation.name ?? "—")}</td>
       <td>${escapeHtml(operation.operation_class_name ?? "—")}</td>
       <td>${escapeHtml(operation.grc_name ?? "—")}</td>
       <td>${escapeHtml(operation.profession_name ?? "—")}${operation.qualification ? ` · ${escapeHtml(operation.qualification)}` : ""}</td>
       <td>${operation.setup_time !== null ? formatDecimal(operation.setup_time) : "—"}</td>
       <td>${operation.piece_time !== null ? formatDecimal(operation.piece_time) : "—"}</td>
-      <td>${escapeHtml(operation.resource_product_name ?? operation.service_product_name ?? "—")}</td>
+      <td>${escapeHtml(operation.service_product_name ?? "—")}</td>
       ${admin ? `<td><div class="form-actions">
         <button type="button" class="button ghost" data-tech-action="edit-operation" data-id="${operation.id}">Изменить</button>
         <button type="button" class="button ghost" data-tech-action="delete-operation" data-id="${operation.id}">Удалить</button>
       </div></td>` : ""}
     </tr>`).join("");
-  els.technologyOperations.innerHTML = `
-    <div class="bom-table-wrap"><table><caption>Операции и закупные позиции маршрута</caption>
-      <thead><tr><th>Поз.</th><th>Тип</th><th>Название</th><th>Класс</th><th>ГРЦ</th><th>Профессия</th><th>Тпз, мин</th><th>Тшт, мин</th><th>Ресурс/услуга</th>${admin ? "<th>Действия</th>" : ""}</tr></thead>
-      <tbody>${rows}</tbody></table></div>`;
+  const purchaseRows = purchases.map((operation) => `
+    <tr data-tech-action="select-operation" data-id="${operation.id}" class="${operation.id === tech.selectedOperationId ? "is-selected" : ""}" style="cursor: pointer">
+      <td>${operation.position}</td>
+      <td>${escapeHtml(operation.resource_product_name ?? "—")}</td>
+      <td>${operation.lead_time !== null ? formatDecimal(operation.lead_time) : "—"}</td>
+      ${admin ? `<td><div class="form-actions">
+        <button type="button" class="button ghost" data-tech-action="edit-operation" data-id="${operation.id}">Изменить</button>
+        <button type="button" class="button ghost" data-tech-action="delete-operation" data-id="${operation.id}">Удалить</button>
+      </div></td>` : ""}
+    </tr>`).join("");
+  const productionTable = production.length
+    ? `<div class="bom-table-wrap"><table><caption>Операции маршрута</caption>
+      <thead><tr><th>Поз.</th><th>Название</th><th>Класс</th><th>ГРЦ</th><th>Профессия</th><th>Тпз, мин</th><th>Тшт, мин</th><th>Услуга</th>${admin ? "<th>Действия</th>" : ""}</tr></thead>
+      <tbody>${rows}</tbody></table></div>`
+    : '<p class="empty">Производственные операции не добавлены.</p>';
+  const purchaseBlock = purchases.length
+    ? `<details class="tech-purchases">
+      <summary>Закупные позиции (${purchases.length})</summary>
+      <div class="bom-table-wrap"><table>
+        <thead><tr><th>Поз.</th><th>Ресурс</th><th>Топер, дней</th>${admin ? "<th>Действия</th>" : ""}</tr></thead>
+        <tbody>${purchaseRows}</tbody></table></div>
+    </details>`
+    : "";
+  els.technologyOperations.innerHTML = `${productionTable}${purchaseBlock}`;
 }
 
 function renderTypicalRoute(operations) {
@@ -224,6 +245,7 @@ export async function openTechnology(productId) {
   Object.assign(state.technology, {
     product: null, operations: [], typicalProcess: null, typicalProcessOperations: [],
     results: null, selectedOperationId: null, editingOperationId: null, busy: false, loading: true,
+    serviceProducts: [],
   });
   els.technologyResults.hidden = true;
   els.technologyOperationDetails.hidden = true;
@@ -258,6 +280,17 @@ export async function openTechnology(productId) {
       operationClasses: classes, grcs, professions,
     };
     state.technology.typicalProcesses = typicalProcesses ?? [];
+    if (isAdmin()) {
+      try {
+        const tree = await fetchJson("/database/tree");
+        if (!current(session)) return;
+        state.technology.serviceProducts = collectServiceProducts(tree);
+        renderServiceOptions(els.technologyServiceSearch.value);
+      } catch {
+        if (!current(session)) return;
+        status("Список услуг прайса не загружен — поиск услуги недоступен.", true);
+      }
+    }
     if (product.typical_process_id) {
       try {
         const [typicalProcess, typicalProcessOperations] = await Promise.all([
@@ -455,7 +488,8 @@ function resetOperationForm() {
   els.technologyOperationCancel.hidden = true;
   state.technology.editingOperationId = null;
   els.technologyResourceProduct.innerHTML = '<option value="">Выберите изделие</option>';
-  els.technologyServiceProduct.innerHTML = '<option value="">Без услуги</option>';
+  els.technologyServiceSearch.value = "";
+  renderServiceOptions("");
   toggleKindFields();
 }
 
@@ -473,9 +507,8 @@ function fillOperationForm(operation) {
   if (operation.resource_product_id) {
     els.technologyResourceProduct.innerHTML = `<option value="${operation.resource_product_id}">${escapeHtml(operation.resource_product_name ?? "Изделие")}</option>`;
   }
-  if (operation.service_product_id) {
-    els.technologyServiceProduct.innerHTML = `<option value="${operation.service_product_id}">${escapeHtml(operation.service_product_name ?? "Услуга")}</option>`;
-  }
+  els.technologyServiceSearch.value = "";
+  renderServiceOptions("", operation.service_product_id ?? "");
   els.technologyOperationFormTitle.textContent = `Изменить операцию ${operation.position}`;
   els.technologyOperationSave.textContent = "Сохранить операцию";
   els.technologyOperationCancel.hidden = false;
@@ -615,6 +648,34 @@ async function searchProductsInto(select, query, excludeId = null) {
   const items = page.items.filter((product) => product.id !== excludeId);
   select.innerHTML = '<option value="">Выберите изделие</option>' +
     items.map((product) => `<option value="${product.id}">${escapeHtml(product.name)}</option>`).join("");
+}
+
+function collectServiceProducts(root) {
+  const services = [];
+  const walk = (node) => {
+    for (const product of node?.products ?? []) {
+      if (product.product_kind === "service") services.push({ id: product.id, name: product.name });
+    }
+    for (const child of node?.children ?? []) walk(child);
+  };
+  walk(root);
+  services.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  return services;
+}
+
+function renderServiceOptions(filterText = "", selectedId = "") {
+  const select = els.technologyServiceProduct;
+  const services = state.technology.serviceProducts ?? [];
+  const needle = filterText.trim().toLocaleLowerCase("ru");
+  const visible = services.filter((product) => !needle || product.name.toLocaleLowerCase("ru").includes(needle));
+  const options = ['<option value="">Без услуги</option>']
+    .concat(visible.map((product) => `<option value="${product.id}">${escapeHtml(product.name)}</option>`));
+  const selected = services.find((product) => String(product.id) === String(selectedId));
+  if (selectedId && !visible.some((product) => String(product.id) === String(selectedId))) {
+    options.push(`<option value="${selectedId}">${escapeHtml(selected?.name ?? "Услуга № " + selectedId)}</option>`);
+  }
+  select.innerHTML = options.join("");
+  select.value = selectedId ? String(selectedId) : "";
 }
 
 // --- Администрирование: справочники ---
@@ -841,9 +902,11 @@ export function initTechnology() {
       .catch((error) => status(error.message, true));
   });
   els.technologyFindService.addEventListener("click", () => {
-    searchProductsInto(els.technologyServiceProduct, els.technologyServiceSearch.value)
-      .then(() => status("Выберите услугу прайса."))
-      .catch((error) => status(error.message, true));
+    renderServiceOptions(els.technologyServiceSearch.value, els.technologyServiceProduct.value);
+    status("Выберите услугу прайса.");
+  });
+  els.technologyServiceSearch.addEventListener("input", () => {
+    renderServiceOptions(els.technologyServiceSearch.value, els.technologyServiceProduct.value);
   });
   els.technologyAssignTypical.addEventListener("click", () => {
     const typicalProcessId = Number(els.technologyTypicalSelect.value);

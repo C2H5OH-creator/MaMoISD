@@ -50,6 +50,49 @@ BOM_TREE_CTE = """
                m.product_id,m.product_name,m.category_id,m.product_kind,m.price,m.designation,m.category_path,
                NOT EXISTS (SELECT 1 FROM edges b WHERE b.parent_version_id=t.component_version_id) AS is_leaf
         FROM tree t JOIN metadata m ON m.version_id=t.component_version_id
+    ), nodes AS (
+        SELECT t.id AS edge_id, t.component_version_id, t.level, t.path, t.version_path, t.sort_path,
+               t.numerator, t.denominator, m.product_id
+        FROM priced t JOIN metadata m ON m.version_id=t.component_version_id
+        UNION ALL
+        SELECT NULL, v.id, 0, ARRAY[]::integer[], ARRAY[v.id], ARRAY[]::integer[],
+               CAST(:production_quantity AS numeric), 1::numeric, m.product_id
+        FROM selected_version v JOIN metadata m ON m.version_id = v.id
+    ), route_services AS (
+        SELECT DISTINCT n.edge_id, n.component_version_id, n.level, n.path, n.version_path, n.sort_path,
+               n.numerator, n.denominator, ro.id AS route_operation_id, ro.position,
+               ro.service_product_id AS product_id, sp.name AS product_name, sp.category_id, sp.price
+        FROM nodes n
+        JOIN route_operations ro ON ro.product_id = n.product_id AND ro.service_product_id IS NOT NULL
+        JOIN products sp ON sp.id = ro.service_product_id
+        WHERE NOT EXISTS (
+            SELECT 1 FROM priced x
+            WHERE x.parent_version_id = n.component_version_id AND x.product_id = ro.service_product_id
+        )
+    ), augmented AS (
+        SELECT p.*, FALSE AS from_route FROM priced p
+        UNION ALL
+        SELECT (-rs.route_operation_id) AS id, rs.component_version_id AS parent_version_id,
+               NULL AS component_version_id,
+               rs.numerator / rs.denominator AS quantity, 1::numeric AS for_quantity, u.id AS unit_id,
+               rs.position, FALSE AS is_base, u.full_name AS unit_full_name, u.short_name AS unit_short_name,
+               u.description AS unit_description,
+               rs.level + 1, rs.path || (-rs.route_operation_id), rs.version_path,
+               rs.sort_path || ARRAY[rs.position + 100000, -rs.route_operation_id],
+               rs.numerator, 1::numeric AS denominator, rs.numerator / rs.denominator AS calculated_quantity,
+               rs.product_id, rs.product_name, rs.category_id, 'service' AS product_kind, rs.price,
+               'PRD-' || rs.product_id::text AS designation,
+               (ARRAY(WITH RECURSIVE ancestors(id,parent_id) AS (
+                    SELECT id,parent_id FROM categories WHERE id=rs.category_id
+                    UNION ALL SELECT c.id,c.parent_id FROM categories c JOIN ancestors a ON c.id=a.parent_id
+                ) SELECT id FROM ancestors)) AS category_path,
+               TRUE AS is_leaf, TRUE AS from_route
+        FROM route_services rs
+        LEFT JOIN categories uc ON uc.id = rs.category_id
+        JOIN measurement_units u ON u.id = COALESCE(
+            uc.quantity_unit_id,
+            (SELECT uu.id FROM measurement_units uu WHERE uu.short_name = 'усл' LIMIT 1),
+            (SELECT min(uu.id) FROM measurement_units uu))
     )
 """
 
@@ -78,5 +121,7 @@ SNAPSHOT_BOM_CTE = """
              AND s.level = t.level + 1
     ), priced AS (
         SELECT t.*, t.numerator / t.denominator AS calculated_quantity FROM tree t
+    ), augmented AS (
+        SELECT p.*, FALSE AS from_route FROM priced p
     )
 """

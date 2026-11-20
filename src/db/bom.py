@@ -178,13 +178,13 @@ FIND_BOM_RESULT_SQL = """
     , subtree_costs AS (
         SELECT leaf.path[1:depth.n] AS path,
                sum(leaf.calculated_quantity * leaf.price) AS line_cost
-        FROM priced leaf
+        FROM augmented leaf
         CROSS JOIN LATERAL generate_subscripts(leaf.path, 1) AS depth(n)
         WHERE leaf.is_leaf
         GROUP BY leaf.path[1:depth.n]
     ), costs AS (
         SELECT t.*, coalesce(s.line_cost, 0::numeric) AS line_cost
-        FROM priced t LEFT JOIN subtree_costs s ON s.path = t.path
+        FROM augmented t LEFT JOIN subtree_costs s ON s.path = t.path
     )
     SELECT p.id AS root_product_id, v.id AS root_version_id, c.*,
            c.line_cost / c.calculated_quantity AS unit_price
@@ -219,7 +219,7 @@ def bom_tree_from_rows(rows, product_id: int, version_id: int | None = None) -> 
         item = {key: row[key] for key in (
             "id", "parent_version_id", "component_version_id", "quantity", "for_quantity",
             "unit_id", "position", "is_base", "root_version_id", "level", "path", "version_path",
-            "calculated_quantity", "unit_price", "line_cost", "is_leaf",
+            "calculated_quantity", "unit_price", "line_cost", "is_leaf", "from_route",
         )}
         item["product"] = {"id": row["product_id"], "name": row["product_name"],
                            "designation": row["designation"], "category_id": row["category_id"],

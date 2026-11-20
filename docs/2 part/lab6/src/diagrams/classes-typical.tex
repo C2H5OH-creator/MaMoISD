@@ -60,23 +60,25 @@
 \draw[uml composition] (tpop.south) --
   node[uml label,pos=.2,right=2pt]{1}
   node[uml label,pos=.8,right=2pt]{0..*} (tpr.north);
-\coordinate (operation-dictionaries) at ([yshift=1.2cm]tpop.east);
-\coordinate (dictionaries-ref) at ([yshift=-.4cm]refs2.west);
-\draw[uml association] (operation-dictionaries) -- ++(.6,0) |- (dictionaries-ref);
-\node[uml label,above=2pt] at ($(operation-dictionaries)+(0.25,0)$) {0..*};
-\node[uml label,above=2pt] at ($(dictionaries-ref)+(-.25,0)$) {1};
+\draw[uml association] (tpop.east |- refs2.west) --
+  node[uml label,pos=.2,above=2pt]{0..*}
+  node[uml label,pos=.8,above=2pt]{1} (refs2.west);
 \draw[uml association] (tpr.east |- refs3.west) --
   node[uml label,pos=.2,above=2pt]{0..*}
   node[uml label,pos=.8,above=2pt]{1} (refs3.west);
-\coordinate (operation-parameter) at ([yshift=-1.7cm]tpop.west);
-\draw[uml association] ([xshift=1.3cm]parameterref.north) -- ++(0,.9) -| (operation-parameter);
-\node[uml label,above=2pt] at (5.4,-5.4) {параметр Тшт: 0..1};
+\node[uml note] at ([yshift=-.15cm]refs2.south west)
+  {Четыре ссылки с кратностью 1 у каждой.};
+\node[uml note] at ([yshift=-.15cm]refs3.south west)
+  {Две ссылки с кратностью 1 у каждой.};
+
+\coordinate (operation-parameter) at ([yshift=.3cm]tpop.south west);
+\draw[uml association] ([xshift=1.3cm]parameterref.north) --
+  ++(0,.9) -- (7.4,-5.4) |- (operation-parameter);
+\node[uml label,above=2pt] at (5.4,-5.4) {0..1};
 \draw[uml association] (parameterref.east) --
   node[uml label,pos=.2,above=2pt]{0..1}
   node[uml label,pos=.8,above=2pt]{0..*} (tpr.west |- parameterref.east);
-\node[uml label,below=2pt] at ($(parameterref.east)!.5!(tpr.west |- parameterref.east)$) {параметр};
 \draw[uml dependency] (calcservice.west) -- ++(-.65,0) |- (tp.west);
-\node[uml label,left=2pt] at (-.65,-2.1) {расчёт};
 \node[uml note,text width=14.5cm] at (0,-14.4) {\textbf{Паттерн «Приспособленец»} (ревизия 0015):
 типовой техпроцесс хранит внутреннее состояние --- неизменяемый шаблон операций и ресурсов;
 значения параметров конкретного изделия (внешнее состояние) хранятся у изделия. Трудоёмкость и норма

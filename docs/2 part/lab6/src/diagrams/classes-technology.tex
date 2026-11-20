@@ -55,8 +55,10 @@
   node[uml label,pos=.2,above=2pt]{1}
   node[uml label,pos=.8,above=2pt]{0..*} (rate.west |- qual.east);
 \draw[uml association] ([xshift=1cm]opclass.north) -- ++(0,.6) -| ([xshift=-1cm]opclass.north);
-\node[uml label,above=2pt] at ($(opclass.north)+(0,.6)$) {родитель: 0..1; потомки: 0..*};
-\draw[uml dependency] ([yshift=-0.4cm]dictservice.east) -- ++(9.4,0) |- (profession.east);
+\node[uml label,left=2pt] at ($(opclass.north)+(-1,.28)$) {0..1};
+\node[uml label,right=2pt] at ($(opclass.north)+(1,.28)$) {0..*};
+\coordinate (service-port) at ([yshift=-.4cm]dictservice.east);
+\draw[uml dependency] (service-port) -- (23.9,0 |- service-port) |- (profession.east);
 \node[uml note,text width=14.5cm] at (0,-11.8) {\textbf{Справочники трудовых ресурсов} (ревизия 0013).
 Подразделение объединяет групповые рабочие центры; ссылка центра на подразделение необязательна.
 Ставка труда задаётся для пары «профессия--квалификация»; квалификация --- значение перечисления

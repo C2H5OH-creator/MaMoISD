@@ -54,15 +54,12 @@
 \draw[uml composition] (productref.east) --
   node[uml label,pos=.2,above=2pt]{1}
   node[uml label,pos=.8,above=2pt]{0..*} (routeop.west |- productref.east);
-\node[uml label,below=2pt] at ($(productref.east)!.5!(routeop.west |- productref.east)$) {операции};
-\draw[uml association,-{Triangle[length=2.2mm,width=1.8mm]}]
+\draw[uml generalization]
   (production.west) -- (routeop.east |- production.west);
-\node[uml label,above=2pt] at ($(production.west)!.5!(routeop.east |- production.west)$) {вид = производственная};
 \coordinate (purchase-child) at (purchase.west);
 \coordinate (purchase-parent) at ([yshift=-.7cm]routeop.east);
-\draw[uml association,-{Triangle[length=2.2mm,width=1.8mm]}]
+\draw[uml generalization]
   (purchase-child) -- ++(-.7,0) |- (purchase-parent);
-\node[uml label,right=2pt] at (15.3,-3.8) {вид = закупочная};
 
 \coordinate (out-owner) at ([xshift=-1.2cm]routeop.south);
 \coordinate (out-input) at ([xshift=-1.2cm]opinput.north);
@@ -74,19 +71,21 @@
 \draw[uml association] (in-owner) --
   node[uml label,pos=.18,right=2pt]{1}
   node[uml label,pos=.82,right=2pt]{0..*} (in-input);
-\node[uml label,left=2pt] at ($(out-owner)!.5!(out-input)$) {потребляет};
-\node[uml label,right=2pt] at ($(in-owner)!.5!(in-input)$) {поставляет};
 
 \coordinate (resources-owner) at ([xshift=-2.3cm]routeop.south);
 \coordinate (resources-owned) at ([xshift=1.5cm]opresource.north);
 \draw[uml composition] (resources-owner) -- ++(0,-.75) -| (resources-owned);
 \node[uml label,right=2pt] at ($(resources-owner)+(0,-.25)$) {1};
-\node[uml label,above=2pt] at (resources-owned) {0..*};
-\node[uml label,above=2pt] at (6.8,-3.65) {оснастка};
+\node[uml label,right=2pt] at ($(resources-owned)+(0,.23)$) {0..*};
 \draw[uml association] ([xshift=-1.5cm]productref.south) --
   node[uml label,pos=.2,left=2pt]{1}
   node[uml label,pos=.8,left=2pt]{0..*} ([xshift=-1.5cm]opresource.north);
-\node[uml label,right=2pt] at ($([xshift=-1.5cm]productref.south)!.5!([xshift=-1.5cm]opresource.north)$) {изделие};
+
+\node[uml reference,anchor=north,align=center,font=\fontsize{9}{10.4}\selectfont]
+  (opclass-ref) at ([yshift=-.60cm]production.south)
+  {\textbf{Класс операции}\\[-1pt]{\footnotesize лист 1}};
+\draw[uml association] (production.south) --
+  node[uml label,pos=.76,right=2pt]{1} (opclass-ref.north);
 
 \node[uml note,text width=14.5cm] at (0,-13.2) {\textbf{Маршрут изделия} (ревизия 0014). Производственная и закупочная
 позиции --- подклассы операции маршрута (дискриминатор «вид»); в хранении оба представлены единой таблицей

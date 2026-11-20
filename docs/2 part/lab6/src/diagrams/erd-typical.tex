@@ -44,19 +44,30 @@
   \erdfield{}{обозначение}{строка(50)}
 }
 
-\draw[erd link] (tpops.west) -- node[erd label,midway,above=2pt]{М:1} (tps.east |- tpops.west);
-\node[erd label,below=2pt] at ($(tpops.west)!.5!(tps.east |- tpops.west)$) {техпроцесс};
+\node[erd reference,align=center,font=\fontsize{9}{10.4}\selectfont]
+  (opclasses-ref) at (16,-1.28)
+  {\textbf{Классы операций}\\[-1pt]{\footnotesize лист 1}};
+\draw[erd link] (tpops.east |- opclasses-ref.west) --
+  node[erd label,midway,above=2pt]{М:1} (opclasses-ref.west);
+
+\draw[erd link] (tpops.west |- tps.east) -- node[erd label,midway,above=2pt]{М:1} (tps.east);
 \draw[erd link] (tprs.north) -- node[erd label,midway,right=2pt]{М:1} (tpops.south);
-\node[erd label,left=2pt] at ($(tprs.north)!.5!(tpops.south)$) {операция};
-\draw[erd link] ([yshift=-.7cm]tpops.east) -- ++(.8,0) -- ++(0,-.5) -- (19.25,-3.5) -- (params.north);
-\node[erd label,above=2pt] at (17.3,-3.5) {параметр Тшт: М:0..1};
-\draw[erd link] ([yshift=.3cm]tprs.east) -- ++(.8,0) -- ++(0,-.8) -- (19.25,-7.3) -- (params.south);
-\node[erd label,below=2pt] at (17.3,-7.3) {параметр нормы: М:0..1};
+\coordinate (time-port) at ([yshift=-.7cm]tpops.east);
+\draw[erd link] (time-port) -- (params.north |- time-port)
+  -- (params.north);
+\node[erd label,above=2pt] at ($(time-port)!.68!(params.north |- time-port)$) {М:0..1};
+\coordinate (norm-target) at ([yshift=.3cm]params.south west);
+\coordinate (norm-port) at (tprs.east |- norm-target);
+\draw[erd link] (norm-port) -- (norm-target);
+\node[erd label,above=2pt] at ($(norm-port)!.5!(norm-target)$)
+  {М:0..1};
 \draw[erd link] (prod.north) -- node[erd label,midway,right=2pt]{М:0..1} (tps.south);
-\node[erd label,left=2pt] at ($(prod.north)!.5!(tps.south)$) {техпроцесс};
-\draw[erd link] (tprs.west) -- node[erd label,midway,above=2pt]{изделие: М:1} (prod.east |- tprs.west);
-\draw[erd link] (tprs.south) -- ++(0,-1.1) -| (units.south);
-\node[erd label,below=2pt] at (15,-9.4) {единица: М:1};
+\draw[erd link] (tprs.west |- prod.east) -- (prod.east);
+\node[erd label,below=2pt] at ($(tprs.west |- prod.east)!.5!(prod.east)$)
+  {М:1};
+\draw[erd link] (tprs.east |- units.west) -- (units.west);
+\node[erd label,below=2pt] at ($(tprs.east |- units.west)!.5!(units.west)$)
+  {М:1};
 
 \node[erd note,text width=6.5cm] at (0,-8.2) {Трудоёмкость операции и норма расхода ресурса
 задаются парами «база + коэффициент» и раскрываются по значению параметра изделия

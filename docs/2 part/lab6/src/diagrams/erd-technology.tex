@@ -38,13 +38,14 @@
 }
 
 \draw[erd link] (grcs.west) -- node[erd label,midway,above=2pt]{М:0..1} (departments.east |- grcs.west);
-\node[erd label,below=2pt] at ($(grcs.west)!.5!(departments.east |- grcs.west)$) {подразделение};
 \draw[erd link] (rates.north) -- node[erd label,midway,right=2pt]{М:1} (professions.south);
-\node[erd label,left=2pt] at ($(rates.north)!.5!(professions.south)$) {профессия};
 \draw[erd link] (rates.west) -- node[erd label,midway,above=2pt]{М:1} (enumvals.east |- rates.west);
-\node[erd label,below=2pt] at ($(rates.west)!.5!(enumvals.east |- rates.west)$) {квалификация};
 \draw[erd link] ([xshift=1cm]opclasses.north) -- ++(0,.6) -| ([xshift=-1cm]opclasses.north);
-\node[erd label,above=2pt] at ($(opclasses.north)+(0,.6)$) {родитель: М:0..1};
+\node[erd label,above=2pt] at ($(opclasses.north)+(0,.6)$) {М:0..1};
+
+\node[erd note] at ([yshift=-.2cm]opclasses.south west)
+  {Внешние ссылки на классы: операции маршрута (лист 2)
+   и операции типовых техпроцессов (лист 3).};
 
 \node[erd note,text width=6.5cm] at (0,-8.4) {Код уникален в каждом справочнике без учёта регистра.
 Составной ключ ставки труда --- пара «профессия--квалификация»; ставка неотрицательна.};

@@ -4,7 +4,8 @@
 \tikzset{
   uml class/.style={draw=black!70,fill=white,rounded corners=1pt,inner sep=3.5pt,anchor=north west},
   uml reference/.style={uml class,dashed},
-  uml association/.style={draw=black!75,line width=.55pt,rounded corners=2pt},
+  uml association/.style={draw=black!75,line width=.55pt,rounded corners=0pt},
+  uml generalization/.style={uml association,-{Triangle[open,length=2.2mm,width=1.8mm]}},
   uml composition/.style={uml association,{Diamond[fill=black,length=2.4mm,width=1.8mm]}-},
   uml dependency/.style={uml association,dashed,-{Straight Barb[length=2mm,width=1.5mm]}},
   uml label/.style={font=\fontsize{7}{8}\selectfont,inner sep=0pt,outer sep=0pt,align=center},

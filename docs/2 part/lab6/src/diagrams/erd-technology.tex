@@ -1,0 +1,58 @@
+% Лист 1 ERD: подразделения, ГРЦ, профессии, ставки, классы операций (ревизия 0013).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\erdentity{departments}{(0,0)}{departments}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{code}{varchar(64)}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{}{description}{varchar(1000)}
+}
+\erdentity{grcs}{(8,0)}{grcs}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{code}{varchar(64)}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{FK}{department\_id}{int}
+  \erdfield{}{description}{varchar(1000)}
+}
+\erdentity{professions}{(16,0)}{professions}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{code}{varchar(64)}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{}{description}{varchar(1000)}
+}
+\erdentity[erd reference]{enumvals}{(8,-4.6)}{enumeration\_values}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{enumeration\_id}{int}
+  \erdfield{}{name}{varchar(255)}
+}
+\erdentity{rates}{(16,-4.6)}{profession\_rates}{%
+  \erdfield{PK,FK}{profession\_id}{int}
+  \erdfield{PK,FK}{qualification\_id}{int}
+  \erdfield{}{hourly\_rate}{numeric(12,2)}
+}
+\erdentity{opclasses}{(0,-4.6)}{operation\_classes}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{code}{varchar(64)}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{FK}{parent\_id}{int}
+  \erdfield{}{description}{varchar(1000)}
+}
+
+\draw[erd link] (departments.east) -- node[erd label,midway,above=2pt]{N:1} (grcs.west |- departments.east);
+\node[erd label,below=2pt] at ($(departments.east)!.5!(grcs.west |- departments.east)$) {department\_id};
+\draw[erd link] (professions.south) -- node[erd label,midway,right=2pt]{N:1} (rates.north);
+\node[erd label,right=2pt] at ($(professions.south)!.5!(rates.north)$) {profession\_id};
+\draw[erd link] (enumvals.east) -- node[erd label,midway,above=2pt]{N:1} (rates.west |- enumvals.east);
+\node[erd label,below=2pt] at ($(enumvals.east)!.5!(rates.west |- enumvals.east)$) {qualification\_id};
+\draw[erd link] ([xshift=1cm]opclasses.north) -- ++(0,.6) -| ([xshift=-1cm]opclasses.north);
+\node[erd label,above=2pt] at ($(opclasses.north)+(0,.6)$) {parent\_id: N:0..1};
+
+\node[erd note,text width=6.5cm] at (0,-8.4) {\texttt{code} уникален в каждом справочнике без учёта
+регистра (индекс по \texttt{lower(code)}). Составной ключ \texttt{profession\_rates} ---
+пара «профессия--квалификация»; \texttt{hourly\_rate} $\geq$ 0.};
+\node[erd note,text width=6.5cm] at (8,-8.4) {Квалификация --- значения перечисления
+«Квалификации» (\texttt{enumerations}/\texttt{enumeration\_values}, ревизия 0004):
+Стажёр, Специалист, Старший. Пунктир: справочник прежней схемы.};
+\node[erd note,text width=6.5cm] at (16,-8.4) {\textbf{N:1} --- ссылка от FK к PK.
+\texttt{departments}: подразделение предприятия (цех, участок);
+\texttt{grcs} обязан принадлежать подразделению (RESTRICT).};
+\end{tikzpicture}

@@ -1,0 +1,73 @@
+% Лист 2 ERD: маршрутные операции, входные ресурсы, оснастка (ревизия 0014).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\erdentity[erd reference]{prod}{(0,0)}{products}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{}{price}{numeric(12,2)}
+  \erdfield{}{product\_kind}{varchar(20)}
+  \erdfield{FK}{typical\_process\_id}{int}
+}
+\erdentity{routeop}{(8,0)}{route\_operations}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{product\_id}{int}
+  \erdfield{}{kind}{varchar(20)}
+  \erdfield{}{position}{int}
+  \erdfield{}{name}{varchar(255)}
+  \erdfield{FK}{operation\_class\_id}{int}
+  \erdfield{FK}{grc\_id}{int}
+  \erdfield{FK}{profession\_id}{int}
+  \erdfield{FK}{qualification\_id}{int}
+  \erdfield{}{setup\_time}{numeric(18,6)}
+  \erdfield{}{piece\_time}{numeric(18,6)}
+  \erdfield{}{lead\_time}{numeric(18,6)}
+  \erdfield{FK}{resource\_product\_id}{int}
+  \erdfield{FK}{service\_product\_id}{int}
+  \erdfield{}{created\_at}{timestamp}
+}
+\erdentity{opinputs}{(16,0)}{operation\_inputs}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{out\_operation\_id}{int}
+  \erdfield{FK}{in\_operation\_id}{int}
+  \erdfield{}{quantity}{numeric(18,6)}
+  \erdfield{}{for\_quantity}{numeric(18,6)}
+  \erdfield{FK}{unit\_id}{int}
+}
+\erdentity{opres}{(16,-3.9)}{operation\_resources}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{FK}{route\_operation\_id}{int}
+  \erdfield{FK}{product\_id}{int}
+  \erdfield{}{quantity}{numeric(18,6)}
+  \erdfield{}{note}{varchar(1000)}
+}
+\erdentity[erd reference]{units}{(0,-3.6)}{measurement\_units}{%
+  \erdfield{PK}{id}{int}
+  \erdfield{}{short\_name}{varchar(50)}
+}
+
+\draw[erd link] (prod.east) -- node[erd label,midway,above=2pt]{N:1} (routeop.west |- prod.east);
+\node[erd label,below=2pt] at ($(prod.east)!.5!(routeop.west |- prod.east)$) {product\_id};
+\coordinate (out-port) at ([yshift=.7cm]routeop.east);
+\coordinate (in-port) at ([yshift=-.7cm]routeop.east);
+\draw[erd link] (out-port) -- node[erd label,midway,above=2pt]{N:1} (opinputs.west |- out-port);
+\node[erd label,below=2pt] at ($(out-port)!.5!(opinputs.west |- out-port)$) {out\_operation\_id};
+\draw[erd link] (in-port) -- node[erd label,midway,below=2pt]{N:1} (opinputs.west |- in-port);
+\node[erd label,above=2pt] at ($(in-port)!.5!(opinputs.west |- in-port)$) {in\_operation\_id};
+\draw[erd link] ([yshift=-1.8cm]routeop.east) -- ++(.55,0) |- (opres.west);
+\node[erd label,left=2pt] at (15.05,-3.5) {route\_operation\_id: N:1};
+\draw[erd link] ([xshift=-1.2cm]routeop.north) -- ++(0,1.1) -| ([yshift=-.4cm]prod.east);
+\node[erd label,above=2pt] at (8.1,1.1) {resource\_product\_id: N:0..1};
+\draw[erd link] ([xshift=1.4cm]routeop.north) -- ++(0,1.9) -| ([yshift=-.9cm]prod.east);
+\node[erd label,above=2pt] at (12.7,1.9) {service\_product\_id: N:0..1};
+\draw[erd link] ([xshift=-3.75cm]opinputs.south) -- ++(0,-1.1) -- ++(-8.1,0) |- (units.east);
+\node[erd label,above=2pt] at (11,-4.0) {unit\_id: N:1};
+
+\node[erd note,text width=6.5cm] at (0,-7.4) {\texttt{kind} $\in$ \texttt{\{production, purchase\}}.
+Производственная операция обязана иметь класс, ГРЦ, профессию, квалификацию,
+Тпз и Тшт; закупная --- \texttt{resource\_product\_id} и \texttt{lead\_time}.};
+\node[erd note,text width=6.5cm] at (8,-7.4) {Уникальны пары (\texttt{product\_id}, \texttt{position})
+и (\texttt{out\_operation\_id}, \texttt{in\_operation\_id}). Граф \texttt{operation\_inputs}
+защищён от циклов проверкой в слое БД и отложенным триггером PostgreSQL.};
+\node[erd note,text width=6.5cm] at (16,-7.4) {\texttt{service\_product\_id} связывает операцию с услугой
+прайса «Работы и услуги»: услуги маршрута дополняют \texttt{FIND\_BOM}/\texttt{CALC\_BOM}
+виртуальными строками. Пунктир: таблицы прежней схемы.};
+\end{tikzpicture}

@@ -1,0 +1,70 @@
+% Лист 2: маршрут изделия --- операции, входные ресурсы, оснастка (ревизия 0014).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\umlclass{production}{(0,0)}{6.5cm}{entity}{ProductionOperation}{
+  \umlrow{+ operationClass: OperationClass}
+  \umlrow{+ grc: Grc}
+  \umlrow{+ profession: Profession}
+  \umlrow{+ qualification: Qualification}
+  \umlrow{+ serviceProduct: Product[0..1]}
+}{}
+\umlclass{routeop}{(8,0)}{6.5cm}{entity}{RouteOperation}{
+  \umlrow{+ id: int}
+  \umlrow{+ position: int}
+  \umlrow{+ name: String}
+  \umlrow{+ kind: production | purchase}
+  \umlrow{+ setupTime: Decimal}
+  \umlrow{+ pieceTime: Decimal}
+  \umlrow{+ leadTime: Decimal[0..1]}
+}{}
+\umlclass{purchase}{(16,0)}{6.5cm}{entity}{PurchaseOperation}{
+  \umlrow{+ resourceProduct: Product}
+  \umlrow{+ leadTime: Decimal}
+}{}
+\umlclass{opinput}{(0,-4.7)}{6.5cm}{entity}{OperationInput}{
+  \umlrow{+ quantity: Decimal}
+  \umlrow{+ forQuantity: Decimal}
+  \umlrow{+ unit: MeasurementUnit}
+}{}
+\umlclass{opresource}{(8,-4.7)}{6.5cm}{entity}{OperationResource}{
+  \umlrow{+ quantity: Decimal}
+  \umlrow{+ note: String[0..1]}
+}{}
+\umlclass[uml reference]{productref}{(16,-4.7)}{6.5cm}{entity}{Product}{
+  \umlrow{+ id: int}
+  \umlrow{+ name: String}
+  \umlrow{+ productKind: ProductKind}
+  \umlrow{+ price: Decimal}
+  \umlrow{+ typicalProcess: TypicalProcess[0..1]}
+}{}
+\umlclass{routeservice}{(0,-8.8)}{14.5cm}{service}{RouteTechnologyService}{
+  \umlrow{+ createRouteOperation(product, position, kind, ...) / update / delete}
+  \umlrow{+ addOperationInput(out, in, quantity, forQuantity, unit) / delete}
+  \umlrow{+ addOperationResource(operation, product, quantity) / delete}
+  \umlrow{+ assignTypicalProcess(product, typicalProcess) / remove}
+}{}
+
+\draw[uml association,-{Triangle[length=2.2mm,width=1.8mm]}] (production.east) -- (routeop.west |- production.east);
+\node[uml label,above=2pt] at ($(production.east)!.5!(routeop.west |- production.east)$) {kind = production};
+\draw[uml association,-{Triangle[length=2.2mm,width=1.8mm]}] (purchase.west) -- (routeop.east |- purchase.west);
+\node[uml label,above=2pt] at ($(purchase.west)!.5!(routeop.east |- purchase.west)$) {kind = purchase};
+\draw[uml association] (productref.north) -- ++(0,1.5) -| ([xshift=1.4cm]routeop.south);
+\node[uml label,below=2pt] at (16.5,-3.55) {product: 1; operations: 0..*};
+\draw[uml association] ([xshift=-1.2cm]routeop.south) -- ++(0,-.75) -| (opinput.north);
+\node[uml label,above=2pt] at (6.65,-4.25) {out: 1; inputs: 0..*};
+\draw[uml association] ([xshift=1cm]opinput.north) -- ++(0,.6) -| ([xshift=2.2cm]opinput.north);
+\node[uml label,above=2pt] at ($(opinput.north)+(1.6,.6)$) {out: 1; in: 1};
+\draw[uml association] (routeop.south) --
+  node[uml label,pos=.2,right=2pt]{1}
+  node[uml label,pos=.8,right=2pt]{0..*} (opresource.north);
+\draw[uml association] (opresource.east) --
+  node[uml label,pos=.2,above=2pt]{0..*}
+  node[uml label,pos=.8,above=2pt]{1} (productref.west |- opresource.east);
+\node[uml label,below=2pt] at ($(opresource.east)!.5!(productref.west |- opresource.east)$) {tool};
+\draw[uml dependency] ([yshift=-0.4cm]routeservice.east) -- ++(9.4,0) |- ([yshift=-0.6cm]routeop.east);
+\node[uml note,text width=14.5cm] at (0,-12.4) {\textbf{Маршрут изделия} (ревизия 0014). Производственная и закупная
+позиции --- подклассы \texttt{RouteOperation} (дискриминатор \texttt{kind}); в хранении оба свёрнуты в единую
+таблицу \texttt{route\_operations} с CHECK-ограничениями на состав полей. \texttt{OperationInput} связывает
+операции в граф потребления ресурсов («Изделие--Операция» варианта 2); \texttt{OperationResource} прикрепляет
+инструмент и оснастку (категория \texttt{TOOLS}), которые в нормы расхода не входят. Пунктир: классы
+справочника изделий лабораторной №5.};
+\end{tikzpicture}

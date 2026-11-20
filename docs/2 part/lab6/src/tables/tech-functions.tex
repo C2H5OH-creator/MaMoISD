@@ -1,0 +1,60 @@
+% Таблицы сверены с src/db/technology_queries.py, technology_calculation.py,
+% src/api/routes/technology.py и миграциями 0013-0015.
+\begingroup
+\small
+\setstretch{1.05}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\setlength{\LTleft}{0pt plus 1fill}
+\setlength{\LTright}{0pt plus 1fill}
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{.27\textwidth}|>{\raggedright\arraybackslash}p{.30\textwidth}|>{\raggedright\arraybackslash}p{\dimexpr .43\textwidth-6\tabcolsep-4\arrayrulewidth\relax}|}
+\caption{Основные процедуры обработки маршрутной технологии}\label{tab:tm-operations}\\
+\hline
+\textbf{Операция / обработчик} & \textbf{Параметры} & \textbf{Назначение и результат} \\ \hline
+\endfirsthead
+\multicolumn{3}{@{}l}{Продолжение таблицы~\thetable}\\
+\hline
+\textbf{Операция / обработчик} & \textbf{Параметры} & \textbf{Назначение и результат} \\ \hline
+\endhead
+\endfoot
+\endlastfoot
+\texttt{FIND\_\allowbreak TM}\newline (\texttt{find\_\allowbreak technology\_\allowbreak route}) & \texttt{product\_\allowbreak id}: \texttt{integer}\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)}\newline GET \texttt{/products/\allowbreak \{id\}/\allowbreak technology/route} & Поиск всего технологического маршрута изделия на всю глубину вложенности: собственные операции и операции узлов из дерева материальной спецификации с накопленными нормами на заданный выпуск. Для изделия с типовым техпроцессом маршрут раскрывается по формулам параметров без копирования позиций. Результат --- дерево операций с ГРЦ, профессиями, квалификациями и временными нормативами. \\ \hline
+\texttt{MR\_\allowbreak Q}\newline (\texttt{operation\_\allowbreak materials}) & \texttt{operation\_\allowbreak id}: \texttt{integer}\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)}\newline GET \texttt{/route-operations/\allowbreak \{id\}/\allowbreak materials} & Расчёт норм расхода материальных ресурсов для конкретной операции. Обход графа входных ресурсов от финальных операций изделия с накоплением произведений отношений \texttt{quantity} / \texttt{for\_\allowbreak quantity}. Результат --- список материалов и комплектующих с количествами, единицами и ценами. \\ \hline
+\texttt{SUM\_\allowbreak MR}\newline (\texttt{summarize\_\allowbreak materials}) & \texttt{product\_\allowbreak id}: \texttt{integer}\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)}\newline POST \texttt{/products/\allowbreak \{id\}/\allowbreak technology/\allowbreak materials} & Сводные нормы расхода материальных ресурсов на всё изделие. Одинаковые комплектующие суммируются; разные единицы одного изделия не складываются и вызывают ошибку конфликта единиц. Результат --- листовой состав на весь выпуск со стоимостью по текущим ценам каталога. \\ \hline
+\texttt{TR\_\allowbreak TO}\newline (\texttt{summarize\_\allowbreak labor}) & \texttt{product\_\allowbreak id}: \texttt{integer}\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)}\newline POST \texttt{/products/\allowbreak \{id\}/\allowbreak technology/labor} & Расчёт потребности в трудовых ресурсах на всё изделие. Подготовительно-заключительное время каждого узла считается один раз на запуск партии, штучное --- на каждую единицу. Результат сгруппирован по профессии, квалификации и ГРЦ и содержит минуты и стоимость по часовым ставкам. \\ \hline
+\texttt{CALC\_\allowbreak TM}\newline (\texttt{calculate\_\allowbreak cost}) & \texttt{product\_\allowbreak id}: \texttt{integer}\newline \texttt{production\_\allowbreak quantity}: \texttt{numeric(18,6)}\newline POST \texttt{/products/\allowbreak \{id\}/\allowbreak technology/costing} & Калькуляция себестоимости: стоимость материальных ресурсов по текущим ценам каталога плюс стоимость труда по техпроцессу. Стоимость труда вычисляется в Decimal как время в минутах, делённое на 60, умноженное на часовую ставку. Результат --- материалы, труд, общий итог и суммарная трудоёмкость в минутах. \\ \hline
+\end{longtable}
+\endgroup
+
+Процедуры задания (\texttt{FIND\_TM}, \texttt{MR\_Q}, \texttt{SUM\_MR}, \texttt{TR\_TO}) и калькуляция реализованы асинхронными функциями слоя базы данных поверх параметризованных SQL-запросов, как \texttt{FIND\_BOM}/\texttt{CALC\_BOM} в лабораторной №5, а не хранимыми процедурами PostgreSQL. Все времена и нормы ограничены типом \texttt{numeric(18,6)}; JSON-ответы передают десятичные значения строками. Инструмент и оснастка (\texttt{operation\_\allowbreak resources}) в расчёты норм и себестоимости не входят.
+
+Хранимые функции и триггеры PostgreSQL, дублирующие правила целостности подсистемы, приведены в таблице~\ref{tab:stored-tm-functions}. Проверка отсутствия циклов в графе входных ресурсов выполняется в слое базы данных на Python и повторяется отложенным триггером PostgreSQL, который срабатывает при фиксации транзакции.
+
+\begingroup
+\small
+\setstretch{1.05}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\setlength{\LTleft}{0pt plus 1fill}
+\setlength{\LTright}{0pt plus 1fill}
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{.27\textwidth}|>{\raggedright\arraybackslash}p{.30\textwidth}|>{\raggedright\arraybackslash}p{\dimexpr .43\textwidth-6\tabcolsep-4\arrayrulewidth\relax}|}
+\caption{Хранимые функции и триггеры PostgreSQL подсистемы технологии}\label{tab:stored-tm-functions}\\
+\hline
+\textbf{Функция / триггер} & \textbf{Применение} & \textbf{Назначение} \\ \hline
+\endfirsthead
+\multicolumn{3}{@{}l}{Продолжение таблицы~\thetable}\\
+\hline
+\textbf{Функция / триггер} & \textbf{Применение} & \textbf{Назначение} \\ \hline
+\endhead
+\endfoot
+\endlastfoot
+\texttt{mispris\_\allowbreak guard\_\allowbreak operation\_\allowbreak class} & Триггер \texttt{INSERT}/\allowbreak\texttt{UPDATE} на \texttt{operation\_\allowbreak classes} & Запрещает циклы в иерархии классов технологических операций при прямых SQL-записях. \\ \hline
+\texttt{mispris\_\allowbreak guard\_\allowbreak operation\_\allowbreak input} & Триггер строк на \texttt{operation\_\allowbreak inputs} & Отклоняет самоссылки, дубли пар «потребляющая--поставляющая» операция и связи, нарушающие вид операций. \\ \hline
+\texttt{mispris\_\allowbreak validate\_\allowbreak route}\newline \texttt{mispris\_\allowbreak validate\_\allowbreak changed\_\allowbreak route} & Отложенные constraint-триггеры транзакции на \texttt{operation\_\allowbreak inputs} & Проверяют отсутствие циклов во всём графе входных ресурсов маршрута при фиксации транзакции; при обнаружении цикла транзакция откатывается. \\ \hline
+\texttt{mispris\_\allowbreak guard\_\allowbreak typical\_\allowbreak process}\newline \texttt{mispris\_\allowbreak guard\_\allowbreak typical\_\allowbreak process\_\allowbreak child} & Триггеры на \texttt{typical\_\allowbreak processes}, \texttt{typical\_\allowbreak process\_\allowbreak operations}, \texttt{typical\_\allowbreak process\_\allowbreak resources} & Защищает используемый типовой техпроцесс от изменения и удаления. \\ \hline
+\texttt{mispris\_\allowbreak guard\_\allowbreak route\_\allowbreak vs\_\allowbreak typical\_\allowbreak process}\newline \texttt{mispris\_\allowbreak guard\_\allowbreak product\_\allowbreak typical\_\allowbreak process} & Триггеры на \texttt{route\_\allowbreak operations} и \texttt{products} & Запрещают гибрид: у изделия либо собственный маршрут, либо назначенный типовой техпроцесс, но не оба одновременно. \\ \hline
+\texttt{mispris\_\allowbreak technology\_\allowbreak write\_\allowbreak lock}\newline (\texttt{mispris\_\allowbreak route\_\allowbreak write\_\allowbreak lock}, \texttt{mispris\_\allowbreak typical\_\allowbreak write\_\allowbreak lock}) & Триггеры записи технологических таблиц & Блокируют служебную строку \texttt{catalog\_\allowbreak write\_\allowbreak guard} и сериализуют конкурирующие изменения. \\ \hline
+\end{longtable}
+\endgroup

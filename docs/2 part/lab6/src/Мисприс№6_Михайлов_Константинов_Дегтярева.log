@@ -1,4 +1,4 @@
-This is XeTeX, Version 3.141592653-2.6-0.999998 (TeX Live 2026/Arch Linux) (preloaded format=xelatex 2026.11.16)  20 NOV 2026 20:26
+This is XeTeX, Version 3.141592653-2.6-0.999998 (TeX Live 2026/Arch Linux) (preloaded format=xelatex 2026.11.16)  20 NOV 2026 21:19
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -1306,34 +1306,44 @@ LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <4.15> not available
 LaTeX Font Info:    Font shape `TU/LiberationMono(1)/m/n' will be
 (Font)              scaled to size 7.02655pt on input line 8.
 ) [17] (./diagrams/classes-route.tex
-LaTeX Font Info:    Font shape `TU/LiberationMono(1)/m/n' will be
-(Font)              scaled to size 7.19586pt on input line 65.
-) [18] (./diagrams/classes-typical.tex
-LaTeX Font Info:    Calculating math sizes for size <8.5> on input line 66.
+Overfull \hbox (9.02145pt too wide) in paragraph at lines 9--9
+[][] 
+ []
 
+
+Overfull \hbox (4.80484pt too wide) in paragraph at lines 26--26
+[][] 
+ []
+
+) [18] (./diagrams/classes-typical.tex
+Overfull \hbox (4.80484pt too wide) in paragraph at lines 21--21
+[][] 
+ []
+
+LaTeX Font Info:    Calculating math sizes for size <8.5> on input line 83.
 
 LaTeX Font Warning: Font shape `OML/cmm/m/it' in size <8.5> not available
-(Font)              size <8> substituted on input line 66.
+(Font)              size <8> substituted on input line 83.
 
 
 LaTeX Font Warning: Font shape `OML/cmm/m/it' in size <4.25> not available
-(Font)              size <5> substituted on input line 66.
+(Font)              size <5> substituted on input line 83.
 
 
 LaTeX Font Warning: Font shape `OMS/cmsy/m/n' in size <8.5> not available
-(Font)              size <8> substituted on input line 66.
+(Font)              size <8> substituted on input line 83.
 
 
 LaTeX Font Warning: Font shape `OMS/cmsy/m/n' in size <4.25> not available
-(Font)              size <5> substituted on input line 66.
+(Font)              size <5> substituted on input line 83.
 
 
 LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <8.5> not available
-(Font)              size <8> substituted on input line 66.
+(Font)              size <8> substituted on input line 83.
 
 
 LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <4.25> not available
-(Font)              size <5> substituted on input line 66.
+(Font)              size <5> substituted on input line 83.
 
 ) [19]
 LaTeX Font Info:    Font shape `TU/LiberationMono(0)/m/n' will be
@@ -1404,14 +1414,12 @@ Underfull \hbox (badness 1297) in paragraph at lines 416--417
 * \@reversemarginfalse
 * (1in=72.27pt=25.4mm, 1cm=28.453pt)
 
- (./diagrams/erd-technology.tex) [22] (./diagrams/erd-route.tex)
-[23] (./diagrams/erd-typical.tex
-Underfull \hbox (badness 1460) in paragraph at lines 49--51
-[][]\TU/TimesNewRoman(0)/m/n/8.5 Уникальна пара (\TU/LiberationMono(1)/m/n/8.5 
-typical_process_id\TU/TimesNewRoman(0)/m/n/8.5 , 
+ (./diagrams/erd-technology.tex) [22] (./diagrams/erd-route.tex
+Underfull \hbox (badness 1521) in paragraph at lines 67--69
+[][]\TU/TimesNewRoman(0)/m/n/8.5 Уникальны пары «изделие–позиция» и 
  []
 
-) [24]
+) [23] (./diagrams/erd-typical.tex) [24]
 Underfull \hbox (badness 1062) in paragraph at lines 462--463
 \TU/TimesNewRoman(0)/m/n/14 не изменяя утверждённой версии. Граф потребления ре
 сурсов хранится в
@@ -1498,11 +1506,11 @@ t' has not changed.
 (rerunfilecheck)             Checksum: 05F5DC97423F7066A9526D8F2AAEB2E5;7697.
  ) 
 Here is how much of TeX's memory you used:
- 29190 strings out of 469438
- 590153 string characters out of 5471045
- 1042578 words of memory out of 5000000
- 57225 multiletter control sequences out of 15000+600000
- 639785 words of font info for 138 fonts, out of 8000000 for 9000
+ 29284 strings out of 469438
+ 592415 string characters out of 5471045
+ 1044578 words of memory out of 5000000
+ 57320 multiletter control sequences out of 15000+600000
+ 639777 words of font info for 137 fonts, out of 8000000 for 9000
  682 hyphenation exceptions out of 8191
  84i,14n,117p,1156b,1081s stack positions out of 10000i,1000n,20000p,200000b,200000s
 

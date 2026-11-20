@@ -1,55 +1,69 @@
 % Лист 3 ERD: типовые техпроцессы (ревизия 0015).
 \begin{tikzpicture}[x=1cm,y=1cm]
-\erdentity{tps}{(0,0)}{typical\_processes}{%
-  \erdfield{PK}{id}{int}
-  \erdfield{}{code}{varchar(64)}
-  \erdfield{}{name}{varchar(255)}
-  \erdfield{}{description}{varchar(1000)}
+\erdentity{tps}{(0,0)}{Типовые техпроцессы}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(64)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{описание?}{строка(1000)}
 }
-\erdentity{tpops}{(8,0)}{typical\_process\_operations}{%
-  \erdfield{PK}{id}{int}
-  \erdfield{FK}{typical\_process\_id}{int}
-  \erdfield{}{position}{int}
-  \erdfield{FK}{operation\_class\_id}{int}
-  \erdfield{FK}{grc\_id}{int}
-  \erdfield{FK}{profession\_id}{int}
-  \erdfield{FK}{qualification\_id}{int}
-  \erdfield{}{setup\_time}{numeric(18,6)}
-  \erdfield{}{piece\_time\_base}{numeric(18,6)}
-  \erdfield{}{piece\_time\_coef}{numeric(18,6)}
-  \erdfield{FK}{piece\_time\_parameter\_id}{int}
+\erdentity{tpops}{(8,0)}{Операции типовых техпроцессов}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{типовой техпроцесс}{целое}
+  \erdfield{}{позиция}{целое}
+  \erdfield{ВК}{класс операции}{целое}
+  \erdfield{ВК}{ГРЦ}{целое}
+  \erdfield{ВК}{профессия}{целое}
+  \erdfield{ВК}{квалификация}{целое}
+  \erdfield{}{Тпз, мин}{число(18,6)}
+  \erdfield{}{базовое Тшт, мин}{число(18,6)}
+  \erdfield{}{коэффициент Тшт}{число(18,6)}
+  \erdfield{ВК}{параметр Тшт?}{целое}
 }
-\erdentity[erd reference]{params}{(16,-4.2)}{parameters}{%
-  \erdfield{PK}{id}{int}
-  \erdfield{}{code}{varchar(64)}
-  \erdfield{}{name}{varchar(255)}
-  \erdfield{}{data\_type}{varchar(20)}
+\erdentity[erd reference]{params}{(16,-4.2)}{Параметры}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(255)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{тип данных}{строка(20)}
 }
-\erdentity{tprs}{(8,-5.5)}{typical\_process\_resources}{%
-  \erdfield{PK}{id}{int}
-  \erdfield{FK}{tp\_operation\_id}{int}
-  \erdfield{FK}{product\_id}{int}
-  \erdfield{FK}{unit\_id}{int}
-  \erdfield{}{quantity\_base}{numeric(18,6)}
-  \erdfield{}{quantity\_coef}{numeric(18,6)}
-  \erdfield{FK}{parameter\_id}{int}
+\erdentity[erd reference]{prod}{(0,-5.5)}{Изделия}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{ВК}{типовой техпроцесс?}{целое}
+}
+\erdentity{tprs}{(8,-5.5)}{Ресурсы типовых техпроцессов}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{операция процесса}{целое}
+  \erdfield{ВК}{изделие-ресурс}{целое}
+  \erdfield{ВК}{единица измерения}{целое}
+  \erdfield{}{базовая норма}{число(18,6)}
+  \erdfield{}{коэффициент нормы}{число(18,6)}
+  \erdfield{ВК}{параметр нормы?}{целое}
+}
+\erdentity[erd reference]{units}{(16,-7.5)}{Единицы измерения}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{обозначение}{строка(50)}
 }
 
-\draw[erd link] (tps.east) -- node[erd label,midway,above=2pt]{N:1} (tpops.west |- tps.east);
-\node[erd label,below=2pt] at ($(tps.east)!.5!(tpops.west |- tps.east)$) {typical\_process\_id};
-\draw[erd link] (tpops.south) -- node[erd label,midway,right=2pt]{N:1} (tprs.north);
-\draw[erd link] ([yshift=-.7cm]tpops.east) -- ++(.9,0) |- (params.north);
-\node[erd label,left=2pt] at (15.4,-3.6) {piece\_time\_parameter\_id: N:0..1};
-\draw[erd link] ([yshift=.3cm]tprs.east) -- ++(1.5,0) |- (params.south);
-\node[erd label,left=2pt] at (16,-6.55) {parameter\_id: N:0..1};
+\draw[erd link] (tpops.west) -- node[erd label,midway,above=2pt]{М:1} (tps.east |- tpops.west);
+\node[erd label,below=2pt] at ($(tpops.west)!.5!(tps.east |- tpops.west)$) {техпроцесс};
+\draw[erd link] (tprs.north) -- node[erd label,midway,right=2pt]{М:1} (tpops.south);
+\node[erd label,left=2pt] at ($(tprs.north)!.5!(tpops.south)$) {операция};
+\draw[erd link] ([yshift=-.7cm]tpops.east) -- ++(.8,0) -- ++(0,-.5) -- (19.25,-3.5) -- (params.north);
+\node[erd label,above=2pt] at (17.3,-3.5) {параметр Тшт: М:0..1};
+\draw[erd link] ([yshift=.3cm]tprs.east) -- ++(.8,0) -- ++(0,-.8) -- (19.25,-7.3) -- (params.south);
+\node[erd label,below=2pt] at (17.3,-7.3) {параметр нормы: М:0..1};
+\draw[erd link] (prod.north) -- node[erd label,midway,right=2pt]{М:0..1} (tps.south);
+\node[erd label,left=2pt] at ($(prod.north)!.5!(tps.south)$) {техпроцесс};
+\draw[erd link] (tprs.west) -- node[erd label,midway,above=2pt]{изделие: М:1} (prod.east |- tprs.west);
+\draw[erd link] (tprs.south) -- ++(0,-1.1) -| (units.south);
+\node[erd label,below=2pt] at (15,-9.4) {единица: М:1};
 
 \node[erd note,text width=6.5cm] at (0,-8.2) {Трудоёмкость операции и норма расхода ресурса
 задаются парами «база + коэффициент» и раскрываются по значению параметра изделия
 (паттерн «Приспособленец»).};
-\node[erd note,text width=6.5cm] at (8,-11.4) {Уникальна пара (\texttt{typical\_process\_id},
-\texttt{position}). Используемый типовой техпроцесс неизменяем; у изделия либо собственный
-маршрут, либо типовой техпроцесс --- гибрид запрещён триггером.};
-\node[erd note,text width=6.5cm] at (16,-8.2) {\texttt{product\_id} ресурса ссылается на изделие
-каталога (материал, комплектующее); \texttt{unit\_id} --- на единицы измерения
-лабораторной №5.};
+\node[erd note,text width=6.5cm] at (8,-11.4) {Уникальна пара «типовой техпроцесс--позиция».
+Используемый типовой техпроцесс неизменяем; у изделия либо собственный маршрут, либо типовой
+техпроцесс --- гибрид запрещён триггером.};
+\node[erd note,text width=6.5cm] at (16,-10.3) {Ссылки на класс операции, ГРЦ, профессию и квалификацию
+ведут к справочникам первого листа. Пунктиром показаны таблицы прежней схемы.};
 \end{tikzpicture}

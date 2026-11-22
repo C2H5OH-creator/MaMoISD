@@ -1,0 +1,28 @@
+% UML-модель проектирования подсистемы маршрутной технологии;
+% entity не обозначает ORM-класс реализации (используется SQLAlchemy Core).
+% Компактная метрика: диаграммы размещаются на альбомных листах А4.
+\tikzset{
+  uml class/.style={draw=black!70,fill=white,rounded corners=1pt,inner sep=3.5pt,anchor=north west},
+  uml reference/.style={uml class,dashed},
+  uml association/.style={draw=black!75,line width=.55pt,rounded corners=0pt},
+  uml generalization/.style={uml association,-{Triangle[open,length=2.2mm,width=1.8mm]}},
+  uml composition/.style={uml association,{Diamond[fill=black,length=2.4mm,width=1.8mm]}-},
+  uml dependency/.style={uml association,dashed,-{Straight Barb[length=2mm,width=1.5mm]}},
+  uml label/.style={font=\fontsize{7}{8}\selectfont,inner sep=0pt,outer sep=0pt,align=center},
+  uml note/.style={anchor=north west,align=left,font=\fontsize{8.5}{10}\selectfont,text width=6.5cm}
+}
+% Стиль, имя узла, координаты, ширина, стереотип, имя класса, атрибуты, операции.
+\newcommand{\umlclass}[8][uml class]{%
+  \node[#1] (#2) at #3 {\begin{minipage}{#4}
+    \centering\sffamily\fontsize{7.5}{8.6}\selectfont «#5»\par
+    {\bfseries\fontsize{9}{10.4}\selectfont #6\par}
+    \vspace{2.5pt}\hrule\vspace{2.5pt}
+    \raggedright\normalfont\fontsize{8.3}{9.5}\selectfont
+    \begin{tabular}{@{}l@{}}#7\end{tabular}
+    \if\relax\detokenize{#8}\relax\else
+      \par\vspace{2.5pt}\hrule\vspace{2.5pt}
+      \begin{tabular}{@{}l@{}}#8\end{tabular}
+    \fi
+  \end{minipage}};
+}
+\newcommand{\umlrow}[1]{\texttt{#1}\\}

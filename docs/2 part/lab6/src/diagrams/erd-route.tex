@@ -1,0 +1,86 @@
+% Лист 2 ERD: маршрутные операции, входные ресурсы, оснастка (ревизия 0014).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\erdentity[erd reference]{prod}{(0,0)}{Изделия}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{цена}{число(12,2)}
+  \erdfield{}{вид изделия}{строка(20)}
+  \erdfield{ВК}{типовой техпроцесс?}{целое}
+}
+\erdentity{routeop}{(8,0)}{Операции маршрута}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{изделие маршрута}{целое}
+  \erdfield{}{вид}{строка(20)}
+  \erdfield{}{позиция}{целое}
+  \erdfield{}{наименование?}{строка(255)}
+  \erdfield{ВК}{класс операции?}{целое}
+  \erdfield{ВК}{ГРЦ?}{целое}
+  \erdfield{ВК}{профессия?}{целое}
+  \erdfield{ВК}{квалификация?}{целое}
+  \erdfield{}{Тпз, мин?}{число(18,6)}
+  \erdfield{}{Тшт, мин?}{число(18,6)}
+  \erdfield{}{опережение, дни?}{число(18,6)}
+  \erdfield{ВК}{закупаемое изделие?}{целое}
+  \erdfield{ВК}{услуга прайса?}{целое}
+  \erdfield{}{создано}{дата/время}
+}
+\erdentity{opinputs}{(16,0)}{Входные ресурсы операций}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{потребляющая операция}{целое}
+  \erdfield{ВК}{поставляющая операция}{целое}
+  \erdfield{}{норма расхода}{число(18,6)}
+  \erdfield{}{на количество выпуска}{число(18,6)}
+  \erdfield{ВК}{единица измерения}{целое}
+}
+\erdentity{opres}{(16,-3.9)}{Оснастка операций}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{операция маршрута}{целое}
+  \erdfield{ВК}{изделие оснастки}{целое}
+  \erdfield{}{количество}{число(18,6)}
+  \erdfield{}{примечание?}{строка(1000)}
+}
+\erdentity[erd reference]{units}{(16,-7.4)}{Единицы измерения}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{обозначение}{строка(50)}
+}
+
+\draw[erd link] (routeop.west |- prod.east) -- node[erd label,midway,above=2pt]{М:1} (prod.east);
+\coordinate (out-port) at ([yshift=.45cm]opinputs.west);
+\coordinate (in-port) at ([yshift=-.45cm]opinputs.west);
+\draw[erd link] (out-port) -- (routeop.east |- out-port);
+\node[erd label,above=2pt] at ($(out-port)!.5!(routeop.east |- out-port)$) {М:1};
+\draw[erd link] (in-port) -- (routeop.east |- in-port);
+\node[erd label,below=2pt] at ($(in-port)!.5!(routeop.east |- in-port)$) {М:1};
+\draw[erd link] (opres.west) -- node[erd label,midway,above=2pt]{М:1} (routeop.east |- opres.west);
+\draw[erd link] ([xshift=-1.2cm]routeop.north) -- ++(0,.75) -| ([xshift=1.1cm]prod.north);
+\node[erd label,above=2pt] at (7.2,.75) {М:0..1};
+\draw[erd link] ([xshift=1.2cm]routeop.north) -- ++(0,1.45) -| ([xshift=-1.1cm]prod.north);
+\node[erd label,above=2pt] at (7.2,1.45) {М:0..1};
+\coordinate (units-bend) at ($(opinputs.east)+(.45,0)$);
+\draw[erd link] (opinputs.east) -- (units-bend) |- (units.east);
+\node[erd label,left=2pt] at ($(units-bend |- opres.south)!.5!(units-bend |- units.north)$)
+  {М:1};
+\draw[erd link] (opres.south) -- ++(0,-.4) -| (prod.south);
+\node[erd label,below=2pt] at ($(opres.south -| routeop.south)+(0,-.4)$)
+  {М:1};
+
+\node[erd reference,align=center,font=\fontsize{9}{10.4}\selectfont]
+  (opclasses-ref) at (3.85,-2.65)
+  {\textbf{Классы операций}\\[-1pt]{\footnotesize лист 1}};
+\coordinate (opclass-fk) at ([yshift=.49cm]routeop.west);
+\draw[erd link] (opclass-fk) -- (7.5,0 |- opclass-fk) |- (opclasses-ref.east);
+\node[erd label,below=2pt] at (7.05,0 |- opclasses-ref.east) {М:0..1};
+
+\node[erd note,text width=6.5cm] at (0,-7.4) {Вид операции --- производственная или закупочная.
+Для производственной операции обязательны класс, ГРЦ, профессия, квалификация,
+Тпз и Тшт; для закупочной --- закупаемое изделие. Знак ? показывает необязательное
+поле: требования по видам задают проверочные ограничения.};
+\node[erd note,text width=6.5cm] at (8,-7.4) {Уникальны пары «изделие--позиция»
+и «потребляющая--поставляющая операция». Граф входных ресурсов защищён от циклов
+проверкой в слое базы данных и отложенным триггером.};
+\node[erd note,text width=6.5cm] at (16,-9.6) {Ссылка на услугу прайса связывает операцию с услугой
+категории «Работы и услуги»: услуги маршрута дополняют поиск и расчёт состава виртуальными
+строками. Пунктир: таблицы прежней схемы.};
+% Границы исходного рисунка для сохранения его положения на странице.
+\path (-.7,0) ($(opinputs.east)+(.7,0)$);
+\end{tikzpicture}

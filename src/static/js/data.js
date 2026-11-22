@@ -192,6 +192,7 @@ export async function loadData() {
   await restoreCartProducts();
   normalizeCart();
   renderCart();
+  document.dispatchEvent(new Event("data-loaded"));
 }
 
 export async function applyFilters() {

@@ -2,3 +2,4 @@ __pycache__
 .venv/
 local_settings.py
 примеры/
+mispris_backup_b4_lab6.sql

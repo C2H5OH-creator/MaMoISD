@@ -1,0 +1,18 @@
+% Стиль ERD подсистемы маршрутной технологии (ревизии 0013–0015).
+% Поля сверены с src/db/schema.py. Компактная метрика для листов А4 альбомной ориентации.
+\tikzset{
+  erd entity/.style={draw=black!70,fill=white,rounded corners=1pt,inner sep=3.5pt,anchor=north west},
+  erd reference/.style={erd entity,dashed},
+  erd link/.style={draw=black!75,line width=.55pt,-{Latex[length=2mm,width=1.2mm]},rounded corners=0pt},
+  erd label/.style={font=\fontsize{7}{8}\selectfont,inner sep=0pt,outer sep=0pt,align=center},
+  erd note/.style={anchor=north west,align=left,text width=6.5cm,font=\fontsize{8.5}{10}\selectfont}
+}
+\newcommand{\erdentity}[5][erd entity]{%
+  \node[#1] (#2) at #3 {\begin{minipage}{6.5cm}
+  \centering\sffamily\bfseries\fontsize{9}{10.4}\selectfont #4\par
+  \vspace{2pt}\hrule\vspace{2.5pt}
+  \raggedright\normalfont\fontsize{8.3}{9.5}\selectfont
+  \begin{tabular}{@{}l@{\hspace{3pt}}l@{\hspace{5pt}}l@{}}#5\end{tabular}
+  \end{minipage}};
+}
+\newcommand{\erdfield}[3]{\textsf{#1}&\texttt{#2}&\texttt{#3}\\}

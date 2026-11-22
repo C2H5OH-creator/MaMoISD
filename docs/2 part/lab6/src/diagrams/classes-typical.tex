@@ -1,0 +1,87 @@
+% Лист 3: типовые техпроцессы (паттерн «Приспособленец», ревизия 0015).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\umlclass{tp}{(0,0)}{6.5cm}{сущность}{Типовой техпроцесс}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ код: строка}
+  \umlrow{+ наименование: строка}
+  \umlrow{+ описание: строка[0..1]}
+}{}
+\umlclass{tpop}{(8,0)}{6.5cm}{сущность}{Операция типового техпроцесса}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ типовой техпроцесс: типовой техпроцесс}
+  \umlrow{+ позиция: целое}
+  \umlrow{+ класс операции: класс операции}
+  \umlrow{+ групповой рабочий центр: ГРЦ}
+  \umlrow{+ профессия: профессия}
+  \umlrow{+ квалификация: квалификация}
+  \umlrow{+ подготовительно-заключительное время: число}
+  \umlrow{+ базовое штучное время: число}
+  \umlrow{+ коэффициент штучного времени: число}
+  \umlrow{+ параметр штучного времени: параметр[0..1]}
+}{}
+\umlclass[uml reference]{refs2}{(16,0)}{6.5cm}{сущность}{Справочники (лист 1)}{
+  \umlrow{класс операции: класс операции}
+  \umlrow{групповой рабочий центр: ГРЦ}
+  \umlrow{профессия: профессия}
+  \umlrow{квалификация: квалификация}
+}{}
+\umlclass[uml reference]{parameterref}{(0,-6.3)}{6.5cm}{сущность}{Параметр}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ код: строка}
+  \umlrow{+ наименование: строка}
+  \umlrow{+ тип данных: строка}
+}{}
+\umlclass{tpr}{(8,-6.3)}{6.5cm}{сущность}{Ресурс типового техпроцесса}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ операция: операция типового техпроцесса}
+  \umlrow{+ изделие: изделие}
+  \umlrow{+ единица измерения: единица измерения}
+  \umlrow{+ базовая норма: число}
+  \umlrow{+ коэффициент нормы: число}
+  \umlrow{+ параметр нормы: параметр[0..1]}
+}{}
+\umlclass[uml reference]{refs3}{(16,-6.3)}{6.5cm}{сущность}{Изделия и единицы}{
+  \umlrow{изделие: изделие}
+  \umlrow{единица измерения: единица измерения}
+}{}
+\umlclass{calcservice}{(0,-10.4)}{14.5cm}{сервис}{Сервис расчёта технологии}{
+  \umlrow{+ получить дерево состава с количествами узлов}
+  \umlrow{+ загрузить действующий маршрут изделия}
+  \umlrow{+ найти маршрут на всю глубину вложенности}
+  \umlrow{+ рассчитать нормы материалов операции}
+  \umlrow{+ рассчитать сводные нормы материалов}
+  \umlrow{+ рассчитать потребность в трудовых ресурсах}
+  \umlrow{+ рассчитать себестоимость изделия}
+}{}
+
+\draw[uml composition] (tp.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (tpop.west |- tp.east);
+\draw[uml composition] (tpop.south) --
+  node[uml label,pos=.2,right=2pt]{1}
+  node[uml label,pos=.8,right=2pt]{0..*} (tpr.north);
+\draw[uml association] (tpop.east |- refs2.west) --
+  node[uml label,pos=.2,above=2pt]{0..*}
+  node[uml label,pos=.8,above=2pt]{1} (refs2.west);
+\draw[uml association] (tpr.east |- refs3.west) --
+  node[uml label,pos=.2,above=2pt]{0..*}
+  node[uml label,pos=.8,above=2pt]{1} (refs3.west);
+\node[uml note] at ([yshift=-.15cm]refs2.south west)
+  {Четыре ссылки с кратностью 1 у каждой.};
+\node[uml note] at ([yshift=-.15cm]refs3.south west)
+  {Две ссылки с кратностью 1 у каждой.};
+
+\coordinate (operation-parameter) at ([yshift=.3cm]tpop.south west);
+\draw[uml association] ([xshift=1.3cm]parameterref.north) --
+  ++(0,.9) -- (7.4,-5.4) |- (operation-parameter);
+\node[uml label,above=2pt] at (5.4,-5.4) {0..1};
+\draw[uml association] (parameterref.east) --
+  node[uml label,pos=.2,above=2pt]{0..1}
+  node[uml label,pos=.8,above=2pt]{0..*} (tpr.west |- parameterref.east);
+\draw[uml dependency] (calcservice.west) -- ++(-.65,0) |- (tp.west);
+\node[uml note,text width=14.5cm] at (0,-14.4) {\textbf{Паттерн «Приспособленец»} (ревизия 0015):
+типовой техпроцесс хранит внутреннее состояние --- неизменяемый шаблон операций и ресурсов;
+значения параметров конкретного изделия (внешнее состояние) хранятся у изделия. Трудоёмкость и норма
+расхода задаются формулами «база + коэффициент $\times$ параметр». Назначение выполняется ссылкой
+изделия на типовой техпроцесс и не копирует позиции.};
+\end{tikzpicture}

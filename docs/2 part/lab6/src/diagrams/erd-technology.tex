@@ -1,0 +1,58 @@
+% Лист 1 ERD: подразделения, ГРЦ, профессии, ставки, классы операций (ревизия 0013).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\erdentity{departments}{(0,0)}{Подразделения}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(64)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{описание?}{строка(1000)}
+}
+\erdentity{grcs}{(8,0)}{Групповые рабочие центры}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(64)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{ВК}{подразделение?}{целое}
+  \erdfield{}{описание?}{строка(1000)}
+}
+\erdentity{professions}{(16,0)}{Профессии}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(64)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{описание?}{строка(1000)}
+}
+\erdentity[erd reference]{enumvals}{(8,-4.6)}{Значения перечислений}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{перечисление}{целое}
+  \erdfield{}{значение?}{строка(255)}
+}
+\erdentity{rates}{(16,-4.6)}{Ставки труда}{%
+  \erdfield{ПК,ВК}{профессия}{целое}
+  \erdfield{ПК,ВК}{квалификация}{целое}
+  \erdfield{}{ставка, руб/ч}{число(12,2)}
+}
+\erdentity{opclasses}{(0,-4.6)}{Классы операций}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(64)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{ВК}{родитель?}{целое}
+  \erdfield{}{описание?}{строка(1000)}
+}
+
+\draw[erd link] (grcs.west) -- node[erd label,midway,above=2pt]{М:0..1} (departments.east |- grcs.west);
+\draw[erd link] (rates.north) -- node[erd label,midway,right=2pt]{М:1} (professions.south);
+\draw[erd link] (rates.west) -- node[erd label,midway,above=2pt]{М:1} (enumvals.east |- rates.west);
+\draw[erd link] ([xshift=1cm]opclasses.north) -- ++(0,.6) -| ([xshift=-1cm]opclasses.north);
+\node[erd label,above=2pt] at ($(opclasses.north)+(0,.6)$) {М:0..1};
+
+\node[erd note] at ([yshift=-.2cm]opclasses.south west)
+  {Внешние ссылки на классы: операции маршрута (лист 2)
+   и операции типовых техпроцессов (лист 3).};
+
+\node[erd note,text width=6.5cm] at (0,-8.4) {Код уникален в каждом справочнике без учёта регистра.
+Составной ключ ставки труда --- пара «профессия--квалификация»; ставка неотрицательна.};
+\node[erd note,text width=6.5cm] at (8,-8.4) {Квалификация --- значения перечисления
+«Квалификации» из схемы лабораторной №5: Стажёр, Специалист, Старший.
+Пунктир: справочник прежней схемы.};
+\node[erd note,text width=6.5cm] at (16,-8.4) {\textbf{М:1 / М:0..1} --- ссылки от внешнего ключа
+к первичному. Подразделение --- цех или участок предприятия; ссылка группового рабочего центра
+на подразделение необязательна.};
+\end{tikzpicture}

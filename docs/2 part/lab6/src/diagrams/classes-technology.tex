@@ -1,0 +1,66 @@
+% Лист 1: справочники трудовых ресурсов (ревизия 0013).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\umlclass{department}{(0,0)}{6.5cm}{сущность}{Подразделение}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ код: строка}
+  \umlrow{+ наименование: строка}
+  \umlrow{+ описание: строка[0..1]}
+}{}
+\umlclass{grc}{(8,0)}{6.5cm}{сущность}{Групповой рабочий центр}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ код: строка}
+  \umlrow{+ наименование: строка}
+  \umlrow{+ подразделение: подразделение[0..1]}
+  \umlrow{+ описание: строка[0..1]}
+}{}
+\umlclass{profession}{(16,0)}{6.5cm}{сущность}{Профессия}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ код: строка}
+  \umlrow{+ наименование: строка}
+  \umlrow{+ описание: строка[0..1]}
+}{}
+\umlclass{opclass}{(0,-3.7)}{6.5cm}{сущность}{Класс операции}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ код: строка}
+  \umlrow{+ наименование: строка}
+  \umlrow{+ родитель: класс операции[0..1]}
+  \umlrow{+ описание: строка[0..1]}
+}{}
+\umlclass[uml reference]{qual}{(8,-3.7)}{6.5cm}{перечисление}{Квалификация}{
+  \umlrow{+ идентификатор: целое}
+  \umlrow{+ перечисление: целое}
+  \umlrow{+ значение: строка}
+}{}
+\umlclass{rate}{(16,-3.7)}{6.5cm}{сущность}{Ставка труда}{
+  \umlrow{+ профессия: профессия (ПК)}
+  \umlrow{+ квалификация: квалификация (ПК)}
+  \umlrow{+ ставка, руб/ч: число}
+}{}
+\umlclass{dictservice}{(0,-7.5)}{14.5cm}{сервис}{Сервис технологических справочников}{
+  \umlrow{+ создать/изменить/удалить подразделение}
+  \umlrow{+ создать/изменить/удалить групповой рабочий центр}
+  \umlrow{+ создать/изменить/удалить профессию}
+  \umlrow{+ создать/изменить/удалить класс операции}
+  \umlrow{+ установить ставку труда}
+  \umlrow{+ получить/удалить ставку труда}
+}{}
+
+\draw[uml association] (department.east) --
+  node[uml label,pos=.2,above=2pt]{0..1}
+  node[uml label,pos=.8,above=2pt]{0..*} (grc.west |- department.east);
+\draw[uml association] (profession.south) --
+  node[uml label,pos=.2,right=2pt]{1}
+  node[uml label,pos=.8,right=2pt]{0..*} (rate.north);
+\draw[uml association] (qual.east) --
+  node[uml label,pos=.2,above=2pt]{1}
+  node[uml label,pos=.8,above=2pt]{0..*} (rate.west |- qual.east);
+\draw[uml association] ([xshift=1cm]opclass.north) -- ++(0,.6) -| ([xshift=-1cm]opclass.north);
+\node[uml label,left=2pt] at ($(opclass.north)+(-1,.28)$) {0..1};
+\node[uml label,right=2pt] at ($(opclass.north)+(1,.28)$) {0..*};
+\coordinate (service-port) at ([yshift=-.4cm]dictservice.east);
+\draw[uml dependency] (service-port) -- (23.9,0 |- service-port) |- (profession.east);
+\node[uml note,text width=14.5cm] at (0,-11.8) {\textbf{Справочники трудовых ресурсов} (ревизия 0013).
+Подразделение объединяет групповые рабочие центры; ссылка центра на подразделение необязательна.
+Ставка труда задаётся для пары «профессия--квалификация»; квалификация --- значение перечисления
+«Квалификации» лабораторной №5. Классы операций образуют иерархию с запретом циклов.};
+\end{tikzpicture}

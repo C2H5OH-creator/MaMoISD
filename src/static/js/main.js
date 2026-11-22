@@ -1,6 +1,7 @@
 import { initOrders } from "./orders.js";
 import { initConfiguration } from "./configuration.js";
 import { initBom } from "./bom.js";
+import { initTechnology } from "./technology.js";
 import {
   handleCardAction,
   handleCategorySubmit,
@@ -80,4 +81,5 @@ document.addEventListener("click", handleCardAction);
 initBom();
 initConfiguration();
 initOrders();
+initTechnology();
 init();

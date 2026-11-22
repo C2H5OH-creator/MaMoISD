@@ -9,7 +9,7 @@ export function bomResultsMarkup(tree, calculation, productionQuantity, prefix =
   </div>` : '<p class="is-error">Сводный расчёт недоступен. Проверьте единицы измерения и состав.</p>';
   const treeRows = tree.map((row) => `<tr>
     <td class="bom-name" style="--bom-level:${Math.min(row.level - 1, 12)}"><strong>${escapeHtml(row.product.name)}</strong>
-      <small>${escapeHtml(row.product.designation)} · уровень ${row.level} · норма ${formatDecimal(row.quantity)} на ${formatDecimal(row.for_quantity)}${row.product.product_kind === "service" ? " · услуга" : ""}</small></td>
+      <small>${escapeHtml(row.product.designation)} · уровень ${row.level} · норма ${formatDecimal(row.quantity)} на ${formatDecimal(row.for_quantity)}${row.product.product_kind === "service" ? " · услуга" : ""}${row.from_route ? " · из маршрута" : ""}</small></td>
     <td>${formatDecimal(row.calculated_quantity)}</td><td>${escapeHtml(row.unit.short_name)}</td>
     <td>${formatBomMoney(row.unit_price)}</td><td>${formatBomMoney(row.line_cost)}</td></tr>`).join("");
   const norms = (calculation?.items ?? []).map((row) => `<tr><td>${escapeHtml(row.product.name)}${row.is_stock_item ? "" : " · работа"}</td>

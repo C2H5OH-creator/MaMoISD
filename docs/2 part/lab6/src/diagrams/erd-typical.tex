@@ -1,0 +1,80 @@
+% Лист 3 ERD: типовые техпроцессы (ревизия 0015).
+\begin{tikzpicture}[x=1cm,y=1cm]
+\erdentity{tps}{(0,0)}{Типовые техпроцессы}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(64)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{описание?}{строка(1000)}
+}
+\erdentity{tpops}{(8,0)}{Операции типовых техпроцессов}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{типовой техпроцесс}{целое}
+  \erdfield{}{позиция}{целое}
+  \erdfield{ВК}{класс операции}{целое}
+  \erdfield{ВК}{ГРЦ}{целое}
+  \erdfield{ВК}{профессия}{целое}
+  \erdfield{ВК}{квалификация}{целое}
+  \erdfield{}{Тпз, мин}{число(18,6)}
+  \erdfield{}{базовое Тшт, мин}{число(18,6)}
+  \erdfield{}{коэффициент Тшт}{число(18,6)}
+  \erdfield{ВК}{параметр Тшт?}{целое}
+}
+\erdentity[erd reference]{params}{(16,-4.2)}{Параметры}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{код}{строка(255)}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{}{тип данных}{строка(20)}
+}
+\erdentity[erd reference]{prod}{(0,-5.5)}{Изделия}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{наименование}{строка(255)}
+  \erdfield{ВК}{типовой техпроцесс?}{целое}
+}
+\erdentity{tprs}{(8,-5.5)}{Ресурсы типовых техпроцессов}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{ВК}{операция процесса}{целое}
+  \erdfield{ВК}{изделие-ресурс}{целое}
+  \erdfield{ВК}{единица измерения}{целое}
+  \erdfield{}{базовая норма}{число(18,6)}
+  \erdfield{}{коэффициент нормы}{число(18,6)}
+  \erdfield{ВК}{параметр нормы?}{целое}
+}
+\erdentity[erd reference]{units}{(16,-7.5)}{Единицы измерения}{%
+  \erdfield{ПК}{идентификатор}{целое}
+  \erdfield{}{обозначение}{строка(50)}
+}
+
+\node[erd reference,align=center,font=\fontsize{9}{10.4}\selectfont]
+  (opclasses-ref) at (16,-1.28)
+  {\textbf{Классы операций}\\[-1pt]{\footnotesize лист 1}};
+\draw[erd link] (tpops.east |- opclasses-ref.west) --
+  node[erd label,midway,above=2pt]{М:1} (opclasses-ref.west);
+
+\draw[erd link] (tpops.west |- tps.east) -- node[erd label,midway,above=2pt]{М:1} (tps.east);
+\draw[erd link] (tprs.north) -- node[erd label,midway,right=2pt]{М:1} (tpops.south);
+\coordinate (time-port) at ([yshift=-.7cm]tpops.east);
+\draw[erd link] (time-port) -- (params.north |- time-port)
+  -- (params.north);
+\node[erd label,above=2pt] at ($(time-port)!.68!(params.north |- time-port)$) {М:0..1};
+\coordinate (norm-target) at ([yshift=.3cm]params.south west);
+\coordinate (norm-port) at (tprs.east |- norm-target);
+\draw[erd link] (norm-port) -- (norm-target);
+\node[erd label,above=2pt] at ($(norm-port)!.5!(norm-target)$)
+  {М:0..1};
+\draw[erd link] (prod.north) -- node[erd label,midway,right=2pt]{М:0..1} (tps.south);
+\draw[erd link] (tprs.west |- prod.east) -- (prod.east);
+\node[erd label,below=2pt] at ($(tprs.west |- prod.east)!.5!(prod.east)$)
+  {М:1};
+\draw[erd link] (tprs.east |- units.west) -- (units.west);
+\node[erd label,below=2pt] at ($(tprs.east |- units.west)!.5!(units.west)$)
+  {М:1};
+
+\node[erd note,text width=6.5cm] at (0,-8.2) {Трудоёмкость операции и норма расхода ресурса
+задаются парами «база + коэффициент» и раскрываются по значению параметра изделия
+(паттерн «Приспособленец»).};
+\node[erd note,text width=6.5cm] at (8,-11.4) {Уникальна пара «типовой техпроцесс--позиция».
+Используемый типовой техпроцесс неизменяем; у изделия либо собственный маршрут, либо типовой
+техпроцесс --- гибрид запрещён триггером.};
+\node[erd note,text width=6.5cm] at (16,-10.3) {Ссылки на класс операции, ГРЦ, профессию и квалификацию
+ведут к справочникам первого листа. Пунктиром показаны таблицы прежней схемы.};
+\end{tikzpicture}

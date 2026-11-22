@@ -9,6 +9,7 @@ import {
   getCartQuantity,
   getCategoryName,
   getParameterValueText,
+  isCategoryHidden,
 } from "./utils.js";
 
 const operatorsByType = {
@@ -225,7 +226,7 @@ export function renderCategories() {
   const currentParentCategoryId = els.parentCategorySelect.value;
   const currentProductCategoryId = els.productCategorySelect.value;
   const currentParameterCategoryId = els.parameterCategorySelect.value;
-  fillCategorySelect(els.categorySelect, "Все категории");
+  fillCategorySelect(els.categorySelect, "Все категории", false, true);
   fillCategorySelect(els.parentCategorySelect, "Корневой раздел", true);
   fillCategorySelect(els.productCategorySelect, "Выберите категорию");
   fillCategorySelect(els.parameterCategorySelect, "Выберите категорию");
@@ -234,13 +235,14 @@ export function renderCategories() {
   els.parameterCategorySelect.value = currentParameterCategoryId;
   els.categorySelect.value = state.draftFilters.categoryId;
 
-  if (state.categories.length === 0) {
+  els.categoryGrid.innerHTML = "";
+  const visibleCategories = state.categories.filter((category) => !isCategoryHidden(category));
+  if (visibleCategories.length === 0) {
     els.categoryGrid.innerHTML = '<p class="empty">Категории пока не созданы.</p>';
     return;
   }
 
-  els.categoryGrid.innerHTML = "";
-  for (const category of state.categories) {
+  for (const category of visibleCategories) {
     const adminActions = isAdmin()
       ? `
       <div class="card-actions">
@@ -281,12 +283,15 @@ function renderPagination() {
 }
 
 export function renderProducts() {
+  const visibleProducts = state.products.filter(
+    (product) => !isCategoryHidden(state.categories.find((category) => category.id === product.category_id)),
+  );
   els.productGrid.innerHTML = "";
-  els.emptyProducts.hidden = state.products.length !== 0;
+  els.emptyProducts.hidden = visibleProducts.length !== 0;
   renderFilterSummary();
   renderPagination();
 
-  for (const product of state.products) {
+  for (const product of visibleProducts) {
     const specs = (product.parameter_values ?? []).slice(0, 4);
     const specItems = specs
       .map((value) => `<li>${escapeHtml(value.parameter?.name ?? `Параметр #${value.parameter_id}`)}: <strong>${escapeHtml(getParameterValueText(value))}</strong></li>`)
@@ -321,6 +326,7 @@ export function renderProducts() {
         </div>
         <div class="card-actions">
           <button type="button" data-action="view-bom" data-id="${product.id}">Состав и расчёт</button>
+          <button type="button" data-action="view-technology" data-id="${product.id}">Маршрут</button>
           <button type="button" data-action="add-to-cart" data-id="${product.id}">${addToCartText}</button>
           ${adminActions}
         </div>

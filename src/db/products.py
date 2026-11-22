@@ -144,6 +144,7 @@ async def get_product(product_id: int) -> dict[str, object]:
             "status": str(product["status"]),
             "product_kind": str(product["product_kind"]),
             "quantity": int(product["quantity"]),
+            "typical_process_id": product["typical_process_id"],
             "description": product["description"],
             "parameter_values": [
                 _row_to_product_parameter_value_dict(row)

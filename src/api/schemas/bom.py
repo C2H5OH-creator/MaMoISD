@@ -57,7 +57,7 @@ class BomItemUpdateRequest(BomItemBaseRequest, BomChangeReasonRequest):
 class BomItemResponse(BaseModel):
     id: int
     parent_version_id: int
-    component_version_id: int
+    component_version_id: int | None = None
     quantity: NumericValue
     for_quantity: NumericValue
     unit_id: int
@@ -196,6 +196,7 @@ class BomTreeItemResponse(BomItemResponse):
     unit_price: BomCalculatedValue
     line_cost: BomCalculatedValue
     is_leaf: bool
+    from_route: bool = Field(default=False, description="Виртуальная строка: услуга маршрута, дополнившая расчёт; в версии не хранится")
 
 
 class BomCalculateRequest(BaseModel):

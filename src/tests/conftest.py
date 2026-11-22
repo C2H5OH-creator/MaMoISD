@@ -54,6 +54,17 @@ async def _truncate_database() -> None:
             """
             TRUNCATE TABLE
                 orders,
+                operation_resources,
+                operation_inputs,
+                route_operations,
+                typical_process_resources,
+                typical_process_operations,
+                typical_processes,
+                profession_rates,
+                professions,
+                grcs,
+                departments,
+                operation_classes,
                 configuration_variants,
                 configuration_templates,
                 specification_changes,

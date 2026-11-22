@@ -3,7 +3,7 @@ import asyncpg
 import pytest
 from alembic import command
 
-from src.tests.db_support import _query, _snapshot
+from src.tests.db_support import _drop_column, _query, _snapshot
 
 
 @pytest.fixture(autouse=True)
@@ -30,7 +30,8 @@ def test_order_migration_preserves_data_and_guards_direct_sql(migration_database
     before = _snapshot(database)
     command.upgrade(config, 'head')
     after = _snapshot(database)
-    assert all(after[table] == rows for table, rows in before.items())
+    assert all(after[table] == rows for table, rows in before.items() if table != 'products')
+    assert _drop_column(after['products'], 'typical_process_id') == _drop_column(before['products'], 'typical_process_id')
     assert after['orders'] == []
     command.check(config)
     _query(database, "INSERT INTO orders(product_id,variant_id,quantity) VALUES (1,1,3)")
@@ -56,7 +57,8 @@ def test_order_migration_preserves_data_and_guards_direct_sql(migration_database
     command.downgrade(config, '0010')
     downgraded = _snapshot(database)
     assert 'orders' not in downgraded
-    assert all(downgraded[table] == frozen[table] for table in before)
+    assert all(downgraded[table] == frozen[table] for table in before if table != 'products')
+    assert _drop_column(downgraded['products'], 'typical_process_id') == _drop_column(frozen['products'], 'typical_process_id')
     assert _query(database, "SELECT to_regprocedure('mispris_guard_order()')")[0][0] is None
     command.upgrade(config, 'head')
     command.check(config)

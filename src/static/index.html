@@ -419,6 +419,243 @@
               </div>
               <div id="categoryParametersList" class="compact-list"></div>
             </form>
+
+            <form id="departmentForm" class="admin-form">
+              <h3>Подразделение</h3>
+              <div class="form-row">
+                <label>
+                  <span>Обозначение</span>
+                  <input name="code" type="text" minlength="1" maxlength="64" required placeholder="PROD" />
+                </label>
+                <label>
+                  <span>Название</span>
+                  <input name="name" type="text" minlength="1" maxlength="255" required placeholder="Производство" />
+                </label>
+              </div>
+              <label>
+                <span>Описание</span>
+                <input name="description" type="text" maxlength="1000" placeholder="Опционально" />
+              </label>
+              <button class="button primary" type="submit">Создать подразделение</button>
+              <div id="departmentList" class="compact-list"></div>
+            </form>
+
+            <form id="grcForm" class="admin-form">
+              <h3>ГРЦ</h3>
+              <div class="form-row">
+                <label>
+                  <span>Обозначение</span>
+                  <input name="code" type="text" minlength="1" maxlength="64" required placeholder="ASSY" />
+                </label>
+                <label>
+                  <span>Название</span>
+                  <input name="name" type="text" minlength="1" maxlength="255" required placeholder="Сборочный участок" />
+                </label>
+              </div>
+              <label>
+                <span>Подразделение</span>
+                <select id="grcDepartmentSelect" name="department_id">
+                  <option value="">Не привязан</option>
+                </select>
+              </label>
+              <label>
+                <span>Описание</span>
+                <input name="description" type="text" maxlength="1000" placeholder="Опционально" />
+              </label>
+              <button class="button primary" type="submit">Создать ГРЦ</button>
+              <div id="grcList" class="compact-list"></div>
+            </form>
+
+            <form id="professionForm" class="admin-form">
+              <h3>Профессия</h3>
+              <div class="form-row">
+                <label>
+                  <span>Обозначение</span>
+                  <input name="code" type="text" minlength="1" maxlength="64" required placeholder="ASSEMBLER" />
+                </label>
+                <label>
+                  <span>Название</span>
+                  <input name="name" type="text" minlength="1" maxlength="255" required placeholder="Сборщик" />
+                </label>
+              </div>
+              <label>
+                <span>Описание</span>
+                <input name="description" type="text" maxlength="1000" placeholder="Опционально" />
+              </label>
+              <button class="button primary" type="submit">Создать профессию</button>
+              <div id="professionList" class="compact-list"></div>
+            </form>
+
+            <form id="rateForm" class="admin-form">
+              <h3>Ставка труда</h3>
+              <label>
+                <span>Профессия</span>
+                <select id="rateProfessionSelect" name="profession_id" required>
+                  <option value="">Выберите профессию</option>
+                </select>
+              </label>
+              <label>
+                <span>Квалификация</span>
+                <select id="rateQualificationSelect" name="qualification_id" required>
+                  <option value="">Выберите значение перечисления</option>
+                </select>
+              </label>
+              <label>
+                <span>Ставка, ₽/час</span>
+                <input name="hourly_rate" type="number" min="0" step="0.01" required placeholder="450.00" />
+              </label>
+              <button class="button primary" type="submit">Задать ставку</button>
+              <p>Квалификации заводятся как значения перечисления в форме выше. Повторная установка обновляет ставку.</p>
+              <div id="rateList" class="compact-list"></div>
+            </form>
+
+            <form id="operationClassForm" class="admin-form">
+              <h3>Класс операции</h3>
+              <div class="form-row">
+                <label>
+                  <span>Обозначение</span>
+                  <input name="code" type="text" minlength="1" maxlength="64" required placeholder="ASM" />
+                </label>
+                <label>
+                  <span>Название</span>
+                  <input name="name" type="text" minlength="1" maxlength="255" required placeholder="Сборка" />
+                </label>
+              </div>
+              <label>
+                <span>Родительский класс</span>
+                <select id="classParentSelect" name="parent_id">
+                  <option value="">Без родителя</option>
+                </select>
+              </label>
+              <label>
+                <span>Описание</span>
+                <input name="description" type="text" maxlength="1000" placeholder="Опционально" />
+              </label>
+              <button class="button primary" type="submit">Создать класс операции</button>
+              <div id="operationClassList" class="compact-list"></div>
+            </form>
+
+            <form id="typicalProcessForm" class="admin-form">
+              <h3>Типовой техпроцесс</h3>
+              <div class="form-row">
+                <label>
+                  <span>Обозначение</span>
+                  <input name="code" type="text" minlength="1" maxlength="64" required placeholder="TP-TEST" />
+                </label>
+                <label>
+                  <span>Название</span>
+                  <input name="name" type="text" minlength="1" maxlength="255" required placeholder="Типовое тестирование сборки" />
+                </label>
+              </div>
+              <label>
+                <span>Описание</span>
+                <input name="description" type="text" maxlength="1000" placeholder="Опционально" />
+              </label>
+              <button class="button primary" type="submit">Создать типовой техпроцесс</button>
+              <p>Используемый изделиями типовой техпроцесс неизменяем: правка — созданием нового.</p>
+              <div id="typicalProcessList" class="compact-list"></div>
+            </form>
+
+            <div id="typicalProcessEditor" class="admin-form" hidden>
+              <h3 id="typicalProcessEditorTitle">Операции типового техпроцесса</h3>
+              <form id="tpOperationForm">
+                <div class="form-row">
+                  <label>
+                    <span>Позиция</span>
+                    <input name="position" type="number" min="0" max="2147483647" step="1" value="10" required />
+                  </label>
+                  <label>
+                    <span>Класс операции</span>
+                    <select id="tpClassSelect" name="operation_class_id" required>
+                      <option value="">Выберите класс</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label>
+                    <span>ГРЦ</span>
+                    <select id="tpGrcSelect" name="grc_id" required>
+                      <option value="">Выберите ГРЦ</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Профессия</span>
+                    <select id="tpProfessionSelect" name="profession_id" required>
+                      <option value="">Выберите профессию</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label>
+                    <span>Квалификация</span>
+                    <select id="tpQualificationSelect" name="qualification_id" required>
+                      <option value="">Выберите значение</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Параметр Тшт (опционально)</span>
+                    <select id="tpParameterSelect" name="piece_time_parameter_id">
+                      <option value="">Без параметра</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label>
+                    <span>Тпз, мин</span>
+                    <input name="setup_time" type="text" inputmode="decimal" value="0" required />
+                  </label>
+                  <label>
+                    <span>Базовое Тшт, мин</span>
+                    <input name="piece_time_base" type="text" inputmode="decimal" value="0" required />
+                  </label>
+                  <label>
+                    <span>Коэффициент Тшт</span>
+                    <input name="piece_time_coef" type="text" inputmode="decimal" value="0" required />
+                  </label>
+                </div>
+                <button class="button primary" type="submit">Добавить операцию</button>
+              </form>
+              <div id="tpOperationList" class="compact-list"></div>
+              <div id="tpResourceEditor" hidden>
+                <h4>Ресурсы выбранной операции</h4>
+                <form id="tpResourceForm">
+                  <div class="bom-search">
+                    <label>Поиск ресурса<input id="tpResourceSearch" type="search" placeholder="Название изделия" /></label>
+                    <button id="tpFindResource" type="button" class="button ghost">Найти</button>
+                  </div>
+                  <label>
+                    <span>Ресурсное изделие</span>
+                    <select id="tpResourceProduct" name="product_id" required>
+                      <option value="">Выберите изделие</option>
+                    </select>
+                  </label>
+                  <div class="form-row">
+                    <label>
+                      <span>Единица нормы</span>
+                      <select id="tpResourceUnitSelect" name="unit_id" required>
+                        <option value="">Выберите единицу</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Базовая норма</span>
+                      <input name="quantity_base" type="text" inputmode="decimal" value="1" required />
+                    </label>
+                    <label>
+                      <span>Коэффициент нормы</span>
+                      <input name="quantity_coef" type="text" inputmode="decimal" value="0" required />
+                    </label>
+                  </div>
+                  <label>
+                    <span>Параметр нормы (опционально)</span>
+                    <select id="tpResourceParameterSelect" name="parameter_id">
+                      <option value="">Без параметра</option>
+                    </select>
+                  </label>
+                  <button class="button primary" type="submit">Добавить ресурс</button>
+                </form>
+                <div id="tpResourceList" class="compact-list"></div>
+              </div>
+            </div>
           </div>
 
           <div class="admin-links">
@@ -427,6 +664,7 @@
             <a href="/docs#/database-parameters">Swagger: параметры</a>
             <a href="/docs#/database-enumerations">Swagger: перечисления</a>
             <a href="/docs#/database-measurement-units">Swagger: единицы</a>
+            <a href="/docs#/database-technology">Swagger: технология</a>
           </div>
         </section>
       </main>
@@ -464,6 +702,7 @@
         <label>Версия<select id="bomVersion" aria-label="Версия спецификации"></select></label>
         <label>Количество выпуска<input id="bomQuantity" type="text" inputmode="decimal" value="1" required aria-label="Количество выпуска" /></label>
         <button class="button primary" type="submit">Пересчитать</button>
+        <button id="bomOpenTechnology" class="button secondary" type="button">Маршрут и нормы</button>
       </form>
       <section id="configurationPanel" class="bom-admin" hidden>
         <h3>Варианты исполнения</h3>
@@ -547,6 +786,72 @@
           </form>
           <div id="bomDirectItems"></div>
         </div>
+      </section>
+    </dialog>
+    <dialog id="technologyDialog" class="bom-dialog" aria-labelledby="technologyTitle">
+      <header class="bom-heading">
+        <div><p class="eyebrow">Маршрутная технология</p><h2 id="technologyTitle">Маршрут изделия</h2></div>
+        <button id="technologyClose" class="button ghost" type="button" aria-label="Закрыть карточку">Закрыть</button>
+      </header>
+      <p id="technologyDescription"></p>
+      <form id="technologyControls" class="bom-controls">
+        <label>Количество выпуска<input id="technologyQuantity" type="text" inputmode="decimal" value="1" required aria-label="Количество выпуска" /></label>
+        <button class="button primary" type="submit">Рассчитать маршрут и нормы</button>
+      </form>
+      <p id="technologyStatus" role="status" aria-live="polite"></p>
+      <div id="technologyResults" hidden></div>
+      <section>
+        <h3>Операции маршрута</h3>
+        <p id="technologyRouteStatus" role="status"></p>
+        <div id="technologyOperations"></div>
+        <div id="technologyOperationDetails" hidden></div>
+      </section>
+      <section id="technologyAdmin" class="bom-admin" hidden>
+        <h3>Управление маршрутом</h3>
+        <div class="bom-controls">
+          <label>Типовой техпроцесс<select id="technologyTypicalSelect"><option value="">Не выбран</option></select></label>
+          <button id="technologyAssignTypical" class="button secondary" type="button">Назначить изделию</button>
+          <button id="technologyRemoveTypical" class="button ghost" type="button">Убрать</button>
+        </div>
+        <p id="technologyTypicalNote" class="bom-help"></p>
+        <form id="technologyOperationForm" class="bom-item-form">
+          <h4 id="technologyOperationFormTitle">Добавить операцию</h4>
+          <div class="form-row">
+            <label>Тип<select name="kind"><option value="production">Производственная</option><option value="purchase">Закупная позиция</option></select></label>
+            <label>Позиция<input name="position" type="number" min="0" max="2147483647" step="1" required /></label>
+          </div>
+          <label>Название<input name="name" maxlength="255" placeholder="Сборка системного блока" /></label>
+          <fieldset id="technologyProductionFields">
+            <div class="form-row">
+              <label>Класс операции<select name="operation_class_id"></select></label>
+              <label>ГРЦ<select name="grc_id"></select></label>
+            </div>
+            <div class="form-row">
+              <label>Профессия<select name="profession_id"></select></label>
+              <label>Квалификация<select name="qualification_id"></select></label>
+            </div>
+            <div class="form-row">
+              <label>Тпз, мин (на партию)<input name="setup_time" type="text" inputmode="decimal" placeholder="10" /></label>
+              <label>Тшт, мин (на единицу)<input name="piece_time" type="text" inputmode="decimal" placeholder="20" /></label>
+            </div>
+            <div class="bom-search">
+              <label>Поиск услуги прайса<input id="technologyServiceSearch" type="search" placeholder="Название услуги" /></label>
+              <button id="technologyFindService" type="button" class="button ghost">Найти</button>
+            </div>
+            <label>Услуга прайса (информационно)<select id="technologyServiceProduct" name="service_product_id"><option value="">Без услуги</option></select></label>
+          </fieldset>
+          <fieldset id="technologyPurchaseFields" hidden>
+            <div class="bom-search">
+              <label>Поиск ресурса<input id="technologyResourceSearch" type="search" placeholder="Название изделия" /></label>
+              <button id="technologyFindResource" type="button" class="button ghost">Найти</button>
+            </div>
+            <label>Ресурсное изделие<select id="technologyResourceProduct" name="resource_product_id"><option value="">Выберите изделие</option></select></label>
+          </fieldset>
+          <div class="form-actions">
+            <button id="technologyOperationSave" class="button primary" type="submit">Добавить операцию</button>
+            <button id="technologyOperationCancel" class="button ghost" type="button" hidden>Отмена</button>
+          </div>
+        </form>
       </section>
     </dialog>
     <div id="toast" class="toast" role="alert" hidden></div>

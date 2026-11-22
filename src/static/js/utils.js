@@ -1,4 +1,4 @@
-import { els, state } from "./state.js";
+import { els, HIDDEN_CATEGORY_CODES, state } from "./state.js";
 
 export function formatPrice(value) {
   return new Intl.NumberFormat("ru-RU", {
@@ -94,7 +94,11 @@ export function fillEnumValueSelect(select, selectedValue = "", enumId = null) {
   select.value = selectedValue ? String(selectedValue) : "";
 }
 
-export function fillCategorySelect(select, placeholder, includeRoot = false) {
+export function isCategoryHidden(category) {
+  return HIDDEN_CATEGORY_CODES.includes(category?.code);
+}
+
+export function fillCategorySelect(select, placeholder, includeRoot = false, excludeHidden = false) {
   select.innerHTML = "";
   const defaultOption = document.createElement("option");
   defaultOption.value = "";
@@ -106,6 +110,9 @@ export function fillCategorySelect(select, placeholder, includeRoot = false) {
   }
 
   for (const category of state.categories) {
+    if (excludeHidden && isCategoryHidden(category)) {
+      continue;
+    }
     const option = document.createElement("option");
     option.value = String(category.id);
     option.textContent = category.name;

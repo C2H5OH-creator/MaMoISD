@@ -2,7 +2,6 @@ x-application: &application
   build:
     context: .
     dockerfile: Dockerfile
-    network: host
   image: mispris-api:local
   environment:
     POSTGRES_USER: postgres

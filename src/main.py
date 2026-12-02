@@ -33,3 +33,8 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/", include_in_schema=False)
 async def web_app() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/products/{product_id}", include_in_schema=False)
+async def product_page(product_id: int) -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")

@@ -10,6 +10,14 @@ def test_ping_returns_exact_response(app_client: TestClient) -> None:
     assert response.json() == {"status": "pong"}
 
 
+def test_product_page_is_available_by_direct_link(app_client: TestClient) -> None:
+    response = app_client.get("/products/123")
+
+    assert response.status_code == 200
+    assert 'id="productPage"' in response.text
+    assert "/products/{product_id}" not in app_client.get("/openapi.json").json()["paths"]
+
+
 def test_tree_contains_single_root(
     app_client: TestClient,
     root_category: dict[str, Any],

@@ -2,6 +2,7 @@ import { initOrders } from "./orders.js";
 import { initConfiguration } from "./configuration.js";
 import { initBom } from "./bom.js";
 import { initTechnology } from "./technology.js";
+import { initProductPage } from "./product-page.js";
 import {
   handleCardAction,
   handleCategorySubmit,
@@ -82,4 +83,5 @@ initBom();
 initConfiguration();
 initOrders();
 initTechnology();
+initProductPage();
 init();

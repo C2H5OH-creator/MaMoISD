@@ -692,6 +692,24 @@
         <strong>API</strong>
       </a>
     </nav>
+    <main id="productPage" class="product-page" hidden>
+      <a class="product-back" href="/#products">← Вернуться в каталог</a>
+      <div id="productOverview" aria-live="polite"></div>
+      <nav id="productTabs" class="product-tabs" aria-label="Разделы изделия">
+        <button type="button" data-tab="overview">Обзор</button>
+        <button type="button" data-tab="characteristics">Характеристики</button>
+        <button type="button" data-tab="configuration">Варианты исполнения</button>
+        <button type="button" data-tab="bom">Состав и расчёт</button>
+        <button type="button" data-tab="technology">Технология</button>
+        <button type="button" data-tab="management" hidden>Управление</button>
+      </nav>
+      <section id="productOverviewPanel" class="product-panel"></section>
+      <section id="productCharacteristics" class="product-panel" hidden></section>
+      <section id="productConfiguration" class="product-panel" hidden></section>
+      <section id="productBom" class="product-panel" hidden></section>
+      <section id="productTechnology" class="product-panel" hidden></section>
+      <section id="productManagement" class="product-panel" hidden></section>
+    </main>
     <dialog id="bomDialog" class="bom-dialog" aria-labelledby="bomTitle">
       <header class="bom-heading">
         <div><p class="eyebrow">Карточка изделия</p><h2 id="bomTitle">Состав и расчёт</h2></div>

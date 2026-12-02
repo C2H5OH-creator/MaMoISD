@@ -1,6 +1,5 @@
 import { bomResultsMarkup } from "./bom-view.js";
 import { loadData } from "./data.js";
-import { openTechnology } from "./technology.js";
 import { fetchJson, requestJson, submitJson } from "./api.js";
 import { formatBomMoney, formatDecimal, positiveDecimal } from "./decimal.js";
 import { els, isAdmin, state } from "./state.js";
@@ -176,7 +175,7 @@ export function invalidateBomResult({ clearConfiguration = false } = {}) {
   document.dispatchEvent(new Event("bom-context-ready"));
 }
 
-async function openBom(productId, preferredVersionId = null) {
+export async function openBom(productId, preferredVersionId = null) {
   const session = ++state.bom.sessionId;
   ++state.bom.requestId;
   ++state.bom.componentRequestId;
@@ -193,7 +192,7 @@ async function openBom(productId, preferredVersionId = null) {
   els.bomNoteForm.reset();
   els.bomModificationForm.reset();
   els.bomHistoryEntries.textContent = "Загрузка…";
-  if (!els.bomDialog.open) els.bomDialog.showModal();
+  if (!els.bomDialog.open) els.bomDialog.setAttribute("open", "");
   refreshLocks();
   status("Загрузка изделия…");
   try {
@@ -203,13 +202,19 @@ async function openBom(productId, preferredVersionId = null) {
     if (!current(session)) return;
     if (preferredVersionId !== null && !versions.some((version) => version.id === preferredVersionId)) throw new Error("Выбранная версия больше недоступна.");
     Object.assign(state.bom, { product, versions, versionId: preferredVersionId ?? defaultVersion(versions)?.id ?? null });
+    document.dispatchEvent(new CustomEvent("product-page-loaded", { detail: product }));
     els.bomTitle.textContent = product.name;
     els.bomDescription.textContent = `${product.description ?? ""} Цена каталога: ${formatBomMoney(product.price)}.`;
     els.bomUnit.innerHTML = '<option value="">Выберите единицу</option>' + units.map((unit) => `<option value="${unit.id}">${escapeHtml(unit.full_name)} (${escapeHtml(unit.short_name)})</option>`).join("");
     renderVersions();
     await reloadBom(true);
   } catch (error) {
-    if (current(session)) { state.bom.loading = false; status(error.message, true); refreshLocks(); }
+    if (current(session)) {
+      state.bom.loading = false;
+      status(error.message, true);
+      if (!state.bom.product) document.dispatchEvent(new CustomEvent("product-page-error", { detail: error.message }));
+      refreshLocks();
+    }
   }
 }
 
@@ -370,14 +375,14 @@ function versionAction(action, selectCreatedVersion) {
 export function initBom() {
   document.addEventListener("click", (event) => {
     const target = event.target.closest('[data-action="view-bom"]');
-    if (target) openBom(Number(target.dataset.id));
+    if (target) document.dispatchEvent(new CustomEvent("product-page-navigate", { detail: { id: Number(target.dataset.id), tab: "bom" } }));
   });
-  els.bomClose.addEventListener("click", () => els.bomDialog.close());
+  els.bomClose.addEventListener("click", () => { window.location.href = "/#products"; });
   els.bomOpenTechnology.addEventListener("click", () => {
-    if (state.bom.product) openTechnology(state.bom.product.id);
+    if (state.bom.product) document.dispatchEvent(new CustomEvent("product-page-tab", { detail: "technology" }));
   });
   els.bomDialog.addEventListener("close", () => { ++state.bom.sessionId; ++state.bom.requestId; });
-  document.addEventListener("auth-state-changed", () => { if (els.bomDialog.open) els.bomDialog.close(); });
+  document.addEventListener("auth-state-changed", () => { if (els.bomDialog.open && state.bom.product) openBom(state.bom.product.id, state.bom.versionId); });
   els.bomControls.addEventListener("submit", (event) => { event.preventDefault(); if (state.bom.product) reloadBom(); });
   els.bomQuantity.addEventListener("input", () => invalidateBomResult());
   els.bomVersion.addEventListener("change", () => {

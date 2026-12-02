@@ -315,7 +315,7 @@ export function renderProducts() {
     card.innerHTML = `
       <div class="product-media"><span>${productLetter}</span></div>
       <div class="product-body">
-        <h3><button class="product-open" type="button" data-action="view-bom" data-id="${product.id}">${productName}</button></h3>
+        <h3><a class="product-open" href="/products/${product.id}">${productName}</a></h3>
         <p>${description}</p>
         <ul class="specs-list">${specItems}</ul>
         <div class="price">${formatPrice(product.price)}</div>

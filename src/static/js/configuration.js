@@ -58,17 +58,24 @@ async function loadTemplates() {
   els.configurationSaveButton.disabled = false;
   const key = context();
   const requestId = ++state.configuration.requestId;
+  document.dispatchEvent(new CustomEvent("product-configuration-status", { detail: "Загрузка параметров конфигурации…" }));
   try {
     const query = state.bom.versionId === null ? "" : `?version_id=${state.bom.versionId}`;
     const templates = await fetchJson(`/database/products/${state.bom.product.id}/configuration-templates${query}`);
     if (!current(key, requestId)) return;
     state.configuration.templates = templates;
     els.configurationPanel.hidden = !templates.length;
+    document.dispatchEvent(new CustomEvent("product-configuration-status", { detail: templates.length ? "" : "Для этой версии шаблоны конфигурации не заданы." }));
     els.configurationTemplate.innerHTML = templates.map((template) => `<option value="${template.id}">${escapeHtml(template.name)}</option>`).join("");
     renderParameters();
     message("Выберите параметры и рассчитайте вариант. Сохранённые варианты неизменяемы.");
     await loadVariants(key, requestId);
-  } catch (error) { if (current(key, requestId)) message(error.message, true); }
+  } catch (error) {
+    if (current(key, requestId)) {
+      message(error.message, true);
+      document.dispatchEvent(new CustomEvent("product-configuration-status", { detail: `Не удалось загрузить конфигурации: ${error.message}` }));
+    }
+  }
 }
 
 async function saveVariant() {

@@ -257,7 +257,7 @@ export async function openTechnology(productId) {
   els.technologyRouteStatus.textContent = "Загрузка маршрута…";
   els.technologyQuantity.value = "1";
   resetOperationForm();
-  if (!els.technologyDialog.open) els.technologyDialog.showModal();
+  if (!els.technologyDialog.open) els.technologyDialog.setAttribute("open", "");
   try {
     const requests = [
       fetchJson(`/database/products/${productId}`),
@@ -823,7 +823,7 @@ export function initTechnology() {
   document.addEventListener("click", (event) => {
     const openTarget = event.target.closest('[data-action="view-technology"]');
     if (openTarget) {
-      openTechnology(Number(openTarget.dataset.id));
+      document.dispatchEvent(new CustomEvent("product-page-navigate", { detail: { id: Number(openTarget.dataset.id), tab: "technology" } }));
       return;
     }
     const actionTarget = event.target.closest("[data-tech-action]");
@@ -880,10 +880,10 @@ export function initTechnology() {
     }
   });
 
-  els.technologyClose.addEventListener("click", () => els.technologyDialog.close());
+  els.technologyClose.addEventListener("click", () => document.dispatchEvent(new CustomEvent("product-page-tab", { detail: "overview" })));
   els.technologyDialog.addEventListener("close", () => { ++state.technology.sessionId; ++state.technology.requestId; });
   document.addEventListener("auth-state-changed", () => {
-    if (els.technologyDialog.open) els.technologyDialog.close();
+    if (els.technologyDialog.open && state.technology.product) openTechnology(state.technology.product.id);
     if (isAdmin() && !state.technology.dictionariesLoaded) {
       loadDictionaries().catch((error) => setAdminMessage(`Не удалось загрузить справочники технологии: ${error.message}`, true));
     }
